@@ -151,6 +151,13 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 - **Motivasi**: cincin "skrining terkini", jumlah skrining 12 bulan, dan rangkaian bulan berturut-turut.
 - Cek IMS kini punya tombol **Simpan ke riwayat skrining**.
 
+## Merilis versi baru (agar aplikasi terpasang ikut diperbarui)
+
+1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v4.1` → `temanii-v4.2`. Langkah ini yang memicu pembaruan di HP.
+2. Commit dan push. GitHub Pages butuh hingga ±10 menit untuk menyebarkan file baru.
+3. Di HP pengguna, aplikasi memeriksa versi baru setiap kali dibuka atau kembali aktif, dan setiap 30 menit. Bila ada, muncul bilah **"Versi baru Temanii sudah siap · Muat ulang"**. Jika diabaikan, versi baru tetap terpakai saat aplikasi dibuka berikutnya.
+4. Nama, ikon, dan warna di `manifest.webmanifest` diperbarui oleh sistem HP sendiri. Di Android bisa butuh hingga sehari; di iPhone baru berubah setelah aplikasi dipasang ulang.
+
 ## Batasan yang disengaja (paket gratis Spark)
 
 - **Notifikasi chat hanya saat aplikasi/peramban terbuka.** Push ke HP yang aplikasinya tertutup butuh Cloud Functions (Blaze).

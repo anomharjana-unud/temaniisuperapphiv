@@ -139,4 +139,22 @@ else {
   if (localStorage.getItem("t_pin_hash")) showLock(async () => { const { endSession } = await import("./session.js"); await endSession(); ctx.go("#/masuk"); });
 }
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Pembaruan otomatis: periksa versi baru saat aplikasi dibuka/kembali aktif dan tiap 30 menit.
+// Bila versi baru mengambil alih, tawarkan muat ulang (tidak memaksa, agar ketikan pengguna tidak hilang).
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+    setInterval(check, 30 * 60e3);
+  }).catch(() => {});
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) { hadController = true; return; } // pemasangan pertama, bukan pembaruan
+    if (document.querySelector(".upd-bar")) return;
+    const bar = document.createElement("div");
+    bar.className = "upd-bar"; bar.setAttribute("role", "status");
+    bar.innerHTML = `<span>Versi baru Temanii sudah siap.</span><button type="button" class="btn sm light">Muat ulang</button>`;
+    bar.querySelector("button").onclick = () => location.reload();
+    document.body.appendChild(bar);
+  });
+}
