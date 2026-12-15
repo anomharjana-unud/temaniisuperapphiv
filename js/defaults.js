@@ -7,6 +7,12 @@ export const DEFAULTS = {
     { id: "pengguna-prep", name: "Pengguna PrEP", desc: "Berbagi pengalaman memakai PrEP", order: 3 },
     { id: "keluarga", name: "Keluarga dan pasangan", desc: "Untuk yang mendampingi orang tersayang", order: 4 }
   ],
+  highlights: [
+    { id: "tips-uu", order: 1, cat: "Fakta", title: "Tidak terdeteksi = tidak menular", summary: "Minum ARV rutin bisa membuat virus tidak terdeteksi, sehingga HIV tidak menular lewat hubungan seksual.", body: "Tes viral load membantu memastikan pengobatanmu berhasil. Tanyakan jadwal tes viral load ke layanan kesehatanmu.", contentId: "uu", tone: "rose" },
+    { id: "tips-pep", order: 2, cat: "Penting", title: "Terpapar? PEP maksimal 72 jam", summary: "Makin cepat dimulai, makin baik. Datangi IGD atau puskesmas terdekat.", body: "PEP (profilaksis pascapajanan) diminum selama 28 hari. Jangan menunggu sampai besok bila kamu baru saja berisiko.", cta: "Lihat panduan PEP", ctaLink: "#/pep", tone: "coral" },
+    { id: "tips-tb", order: 3, cat: "Tips", title: "Batuk lebih dari 2 minggu?", summary: "Orang dengan HIV lebih berisiko TB. Skrining TB hanya butuh 30 detik.", cta: "Skrining TB", ctaLink: "#/tb", tone: "plum" },
+    { id: "tips-jiwa", order: 4, cat: "Tips", title: "Jaga kesehatan jiwamu juga", summary: "Catat perasaanmu setiap hari dan lihat perkembangannya di menu Dukungan.", cta: "Buka Dukungan", ctaLink: "#/dukungan", tone: "sage" }
+  ],
   content: [
     { id: "dasar-hiv", order: 1, cat: "Dasar", title: "Dasar HIV dan IMS", meta: "3 menit", body: "HIV adalah virus yang melemahkan sistem kekebalan tubuh. HIV menular lewat darah, cairan kelamin, dan ASI, terutama melalui seks tanpa kondom dan alat suntik bergantian.\n\nHIV tidak menular lewat bersalaman, berpelukan, makan bersama, berbagi toilet, atau gigitan nyamuk.\n\nInfeksi menular seksual (IMS) seperti sifilis dan gonore sering tidak bergejala, tapi bisa diobati. Tes rutin adalah cara terbaik untuk tahu." },
     { id: "uu", order: 2, cat: "Pengobatan", title: "Tidak terdeteksi, tidak menular", meta: "2 menit", body: "Dengan minum ARV setiap hari, jumlah virus dalam darah bisa turun sampai tidak terdeteksi oleh tes viral load.\n\nOrang dengan viral load yang tetap tidak terdeteksi tidak menularkan HIV lewat hubungan seks.\n\nKuncinya: minum obat rutin dan cek viral load sesuai jadwal dari petugas." },

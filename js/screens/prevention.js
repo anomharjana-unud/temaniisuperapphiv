@@ -92,6 +92,7 @@ export async function pep(ctx) {
 const IMS_ITEMS = [["luka", "Luka atau lecet di kelamin, anus, atau mulut"], ["cairan", "Keluar cairan atau nanah dari kelamin atau anus"], ["nyeri", "Nyeri atau panas saat buang air kecil"], ["benjol", "Gatal, benjolan, atau kutil di kelamin"], ["ruam", "Ruam di badan, telapak tangan, atau kaki"], ["risiko", "Tidak ada gejala, tapi berhubungan seks tanpa kondom"]];
 export function ims(ctx) {
   const sel = new Set();
+  let saved = false;
   const result = () => { const sym = [...sel].filter((x) => x !== "risiko").length;
     if (sym) return ["warn", "Sebaiknya periksa minggu ini", "Gejala ini bisa tanda IMS. Kebanyakan IMS bisa diobati sampai tuntas oleh petugas. Hindari seks tanpa kondom sampai diperiksa."];
     if (sel.has("risiko")) return ["soft", "Waktunya tes IMS rutin", "Tanpa gejala pun, IMS bisa ada. Tes bersama tes HIV di layanan terdekat."];
@@ -100,13 +101,15 @@ export function ims(ctx) {
     <p class="small muted">Pilih yang kamu alami dalam 2 minggu terakhir. Jawaban rahasia.</p>
     <section class="card">${IMS_ITEMS.map(([k, l]) => `<button class="check" role="checkbox" data-act="t" data-k="${k}" aria-checked="${sel.has(k)}"><span class="box">${sel.has(k) ? "✓" : ""}</span><span style="font-size:14px">${l}</span></button>`).join("")}</section>
     <section class="card ${c}"><b>${t}</b><p class="small">${b}</p></section>
+    <button class="btn ghost" data-act="record">Simpan ke riwayat skrining</button>
     <div class="grid2"><a class="btn" href="#/layanan/ims" data-act="save">Cari layanan IMS</a><a class="btn ghost" href="#/ajak-tes">Beri tahu pasangan</a></div>
     <p class="tiny muted" style="text-align:center">Banyak IMS tidak bergejala. Jika berisiko, periksa rutin tiap 3 bulan bersama tes HIV.</p>` }); };
   return {
     html: render(),
     mount(r) { onAct(r, {
-      t: (el) => { const k = el.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); r.innerHTML = render(); },
-      save: async () => { await addItem("screenings", { type: "ims", items: [...sel], result: result()[1] }); ctx.go("#/layanan/ims"); }
+      t: (el) => { const k = el.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); saved = false; r.innerHTML = render(); },
+      save: async () => { if (!saved) await addItem("screenings", { type: "ims", items: [...sel], result: result()[1] }); ctx.go("#/layanan/ims"); },
+      record: async () => { if (saved) return toast("Sudah tersimpan."); saved = true; await addItem("screenings", { type: "ims", items: [...sel], result: result()[1] }); toast("Tersimpan. Lihat di Riwayat skrining."); }
     }); }
   };
 }

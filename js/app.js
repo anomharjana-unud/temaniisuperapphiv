@@ -29,7 +29,8 @@ const R = {
   checkin: ["engage", "checkin"], poin: ["engage", "poin"], pencapaian: ["engage", "pencapaian"],
   layanan: ["services", "layanan"], privasi: ["settings", "privasi"], akses: ["settings", "akses"],
   staf: ["staff", "dasbor", { staff: true }], dampingan: ["staff", "dampingan", { staff: true }],
-  admin: ["admin", "admin", { admin: true }]
+  admin: ["admin", "admin", { admin: true }],
+  baca: ["read", "baca", { any: true }], info: ["read", "info", { any: true }], riwayat: ["history", "riwayat"]
 };
 
 export const ctx = {
@@ -108,7 +109,8 @@ function labelTables(r) {
 // Layar pembuka ditutup setelah layar pertama siap; lalu tawarkan pemasangan (sekali).
 let painted = false;
 function firstPaint() { if (painted) return; painted = true; window.__appReady?.(); }
-document.addEventListener("splashdone", () => setTimeout(() => showInstallChoice(), 250));
+// Pengunjung tautan materi yang dibagikan tidak langsung ditawari pemasangan.
+document.addEventListener("splashdone", () => setTimeout(() => { if (!/^#\/(baca|info)\//.test(location.hash)) showInstallChoice(); }, 250));
 // Laci menu pendamping/admin di layar sempit.
 document.addEventListener("click", (e) => {
   const st = e.target.closest(".staff"); if (!st) return;

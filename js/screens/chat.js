@@ -1,11 +1,11 @@
 // Chat ala WhatsApp: pengguna ↔ pendamping, kotak masuk pendamping, dan grup komunitas. Semua isi terenkripsi end-to-end.
 import { APP } from "../config.js";
 import { auth, EmailAuthProvider, reauthenticateWithCredential, db, doc, onSnapshot } from "../firebase.js";
-import { saveProfile, companionByCode, raiseFlag, listRooms, list, query, collection, where, sortBy, uid, markChatRead } from "../store.js";
+import { saveProfile, companionByCode, raiseFlag, listRooms, list, query, collection, where, uid, markChatRead } from "../store.js";
 import { page, esc, onAct, toast, modal, confirmBox, $, icon, railHtml } from "../ui.js";
 import { randomCommunityName } from "../util.js";
 import { ensureKeys, peerHasKey, clearPeerCache, joinRoomKey, roomKey, serveRoomRequests, forgetRoomKey } from "../crypto.js";
-import { mountChat, avatar, chatTime, LOCK, colorFor } from "../wachat.js";
+import { mountChat, avatar, chatTime, LOCK } from "../wachat.js";
 import * as CD from "../chatdata.js";
 import { setViewing, unread, onChange, myMeta, chats as chatState } from "../chatmeta.js";
 import { staffFrame, staffLogout } from "./staff.js";
@@ -17,33 +17,80 @@ const NOTE_G = `${LOCK} Pesan dan foto di grup ini dienkripsi end-to-end. Hanya 
 const TYPING_MS = 6000;
 const HELP = [["fisik", "Keluhan fisik berat", "Saya ada keluhan fisik berat."], ["jiwa", "Merasa tidak aman / ingin menyakiti diri", "Saya merasa tidak aman."], ["obat", "Obat habis", "Obat saya habis."], ["kekerasan", "Mengalami kekerasan", "Saya mengalami kekerasan."], ["lain", "Lainnya", "Saya butuh bantuan."]];
 
+// Callback komponen chat diteruskan ke objek pengikat yang baru dibuat setelah kunci siap.
+const ACTS = ["onSend", "onTyping", "onReact", "onDeleteForAll", "onDeleteForMe", "onEdit", "onForward", "onStar", "onPin", "onInfo", "onReport", "loadMedia", "onSeen"];
+const late = (get) => Object.fromEntries(ACTS.map((k) => [k, (...a) => get()?.[k]?.(...a)]));
+// Preferensi pribadi (hapus untuk saya, bintang) yang tersinkron antarperangkat.
+function usePrefs(ctx, onUpd) { const P = { hidden: {}, star: {} }; ctx.cleanup.push(CD.watchPrefs((d) => { P.hidden = d.hidden || {}; P.star = d.star || {}; onUpd(); })); return P; }
+
+/** Pilih tujuan untuk meneruskan pesan (maks 5), lalu kirim ulang dengan kunci tujuan. */
+async function forwardPicker(ctx, msgs, keyFnOf) {
+  const p = ctx.profile; const targets = [];
+  if (ctx.isStaff) for (const u of await list(query(collection(db, "users"), where("companionId", "==", uid()))).catch(() => [])) targets.push({ kind: "conv", id: u.id, owner: u.id, peer: u.id, from: "pendamping", name: u.displayName || u.alias || "Dampingan" });
+  else if (p.companionId) targets.push({ kind: "conv", id: uid(), owner: uid(), peer: p.companionId, from: "user", name: p.companionName || "Pendamping", companionId: p.companionId });
+  for (const r of await listRooms().catch(() => [])) if (await CD.myMembership(r.id)) targets.push({ kind: "room", id: r.id, name: r.name });
+  if (!targets.length) return toast("Belum ada chat atau grup tujuan.");
+  const v = await modal(`<form class="stack"><h2>Teruskan ke…</h2><span class="small muted">${msgs.length} pesan · pilih hingga 5 tujuan. Tetap terenkripsi end-to-end.</span>
+    <div class="stack" style="max-height:50vh;overflow:auto">${targets.map((t, i) => `<label class="ai-opt"><input type="checkbox" name="t${i}" value="1">${avatar(t.name, "sm")}<span><b>${esc(t.name)}</b><br><span class="tiny muted">${t.kind === "room" ? "Grup komunitas" : "Chat pendamping"}</span></span></label>`).join("")}</div>
+    <button class="btn" data-val="__form">Teruskan</button></form>`);
+  if (!v) return;
+  const chosen = targets.filter((t, i) => v["t" + i]).slice(0, 5); if (!chosen.length) return;
+  const myName = ctx.isStaff ? (p.displayName || "Pendamping") : (p.communityName || "Anggota");
+  let ok = 0;
+  for (const m of msgs.slice().sort((a, b) => a.at - b.at)) {
+    let payload; try { payload = await CD.forwardable(m, keyFnOf(m)); } catch { continue; }
+    for (const t of chosen) {
+      try {
+        if (t.kind === "conv") await CD.sendConversation(t.owner, t.from, t.peer, payload, { companionId: t.companionId || null });
+        else { if (!(await roomKey(t.id).catch(() => null))) continue; await CD.sendRoom(t.id, { ...payload, text: ctx.isStaff ? payload.text : maskText(payload.text) }, { name: myName, staff: ctx.isStaff }); }
+        ok++;
+      } catch (e) { console.warn("fwd", e); }
+    }
+  }
+  toast(ok ? "Pesan diteruskan." : "Pesan tidak bisa diteruskan.");
+}
+
 /** Mengikat percakapan 1:1 ke komponen chat. who = "user" | "staff". */
 function bindConversation(ctx, chat, { owner, who, peerUid, peerName, companionId }) {
   const other = who === "user" ? "staff" : "user";
   const metaNow = () => (who === "user" ? myMeta() : chatState()[owner]) || {};
-  let docs = [], dec = [], first = true; const urls = {};
-  const view = () => dec.map((m) => {
+  let dec = [], first = true; const urls = {};
+  const redraw = () => chat.setMessages(view());
+  const P = usePrefs(ctx, () => dec.length && redraw());
+  const view = () => dec.filter((m) => !P.hidden[m.id]).map((m) => {
     const mine = who === "user" ? m.raw.from === "user" : m.raw.from !== "user";
-    return { ...m, mine, senderId: m.raw.sender || m.raw.from, senderName: mine ? "Kamu" : peerName, status: mine ? CD.convStatus(m, metaNow(), other) : null, imgUrl: m.img ? urls[m.id] : null };
+    return { ...m, mine, senderId: m.raw.sender || m.raw.from, senderName: mine ? "Kamu" : peerName, status: mine ? CD.convStatus(m, metaNow(), other) : null, mediaUrl: urls[m.id] || null, starred: !!P.star[m.id] };
   });
-  const loadImg = async (m) => { if (urls[m.id] || !m.raw.media) return urls[m.id]; try { urls[m.id] = await CD.conversationImage(owner, m); chat.setMessages(view()); return urls[m.id]; } catch { return null; } };
+  const loadMedia = async (m) => { if (urls[m.id] || !m.raw.media) return urls[m.id]; try { urls[m.id] = await CD.conversationMedia(owner, m); redraw(); return urls[m.id]; } catch { return null; } };
   const read = () => { const n = who === "user" ? unread() : metaNow().staffUnread || 0; const prio = who === "staff" && (metaNow().priorityAt || 0) > (metaNow().staffReadAt || 0); if (!document.hidden && (n > 0 || prio)) markChatRead(owner, who); };
   ctx.cleanup.push(CD.watchConversation(owner, async (d) => {
-    docs = d; dec = await CD.decryptConversation(owner, docs);
+    dec = await CD.decryptConversation(owner, d);
     chat.setMessages(view(), first ? { unreadAfter: metaNow()[who + "ReadAt"] || 0 } : {}); first = false;
-    dec.filter((m) => m.img && !urls[m.id]).forEach(loadImg); read();
+    dec.filter((m) => m.img && !urls[m.id]).forEach(loadMedia); read();
   }));
   const typing = () => { const t = metaNow()[other + "TypingAt"] || 0; const on = Date.now() - t < TYPING_MS; chat.setSub(on ? "sedang mengetik…" : chat.__sub, on); };
-  ctx.cleanup.push(onChange(() => { chat.setMessages(view()); typing(); read(); }));
+  ctx.cleanup.push(onChange(() => { redraw(); typing(); read(); chat.setPins(metaNow().pins || []); }));
+  chat.setPins(metaNow().pins || []);
   const iv = setInterval(typing, 1500); ctx.cleanup.push(() => clearInterval(iv));
   const vis = () => read(); document.addEventListener("visibilitychange", vis); ctx.cleanup.push(() => document.removeEventListener("visibilitychange", vis));
   const from = who === "user" ? "user" : "pendamping";
+  const fmtT = (t) => new Date(t).toLocaleString("id-ID", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return {
     send: (msg, opts = {}) => CD.sendConversation(owner, from, peerUid, msg, { companionId, ...opts }),
-    loadImg, read,
+    onSend: (msg) => CD.sendConversation(owner, from, peerUid, msg, { companionId }),
+    loadMedia, read, onSeen: read,
     onTyping: (on) => CD.setConvTyping(owner, who, on),
     onReact: (m, e) => CD.reactConversation(owner, m, e),
-    onDelete: async (m) => { if (await confirmBox("Hapus pesan untuk semua?", "Pesan akan diganti dengan keterangan “Pesan ini telah dihapus”.", "Hapus")) await CD.deleteConversationMsg(owner, m); }
+    onDeleteForAll: async (msgs) => { for (const m of msgs) await CD.deleteConversationMsg(owner, m); },
+    onDeleteForMe: (ids) => CD.hideForMe(ids),
+    onEdit: (m, text) => CD.editConversationMsg(owner, m, text),
+    onStar: (msgs, on) => CD.setStar(msgs.map((m) => m.id), on, "c:" + owner),
+    onPin: (m, on) => { const cur = (metaNow().pins || []).filter((x) => x !== m.id); return CD.setConvPins(owner, on ? [m.id, ...cur] : cur); },
+    onForward: (msgs) => forwardPicker(ctx, msgs, (m) => CD.conversationKeyOf(owner, m)),
+    onInfo: (m) => { const meta = metaNow(); const rd = (meta[other + "ReadAt"] || 0) >= m.at, dl = (meta[other + "DeliveredAt"] || 0) >= m.at;
+      modal(`<h2>Info pesan</h2><div class="stack small"><div class="between"><span>Terkirim</span><b>${fmtT(m.at)}</b></div>
+        <div class="between"><span>✓✓ Diterima</span><b>${dl || rd ? "Sudah" : "Belum"}</b></div><div class="between"><span style="color:#2E9BDA">✓✓ Dibaca</span><b>${rd ? "Sudah" + (meta[other + "ReadAt"] ? ` · ${fmtT(meta[other + "ReadAt"])}` : "") : "Belum"}</b></div>
+        ${m.edited ? `<div class="between"><span>Diedit</span><b>${fmtT(m.raw.editedAt)}</b></div>` : ""}</div><button class="btn gray" data-val="x">Tutup</button>`); }
   };
 }
 /** Tahan pengiriman sampai lawan bicara punya kunci enkripsi. */
@@ -62,7 +109,7 @@ export async function userChat(ctx) {
       <section class="card"><b>Hubungkan dengan pendamping</b><p class="small muted">Masukkan kode 6 angka dari pendamping sebaya atau manajer kasus di layananmu.</p>
         <input class="in" id="cc" inputmode="numeric" maxlength="8" placeholder="Kode pendamping" autocomplete="off"><button class="btn" data-act="link">Hubungkan</button>
         <span class="tiny muted">${LOCK} Chat dengan pendamping dienkripsi end-to-end.</span></section>
-      <a class="card link" href="#/asisten" style="flex-direction:row;align-items:center"><span class="flex1"><b>Ngobrol dengan AI dulu</b><br><span class="small muted">Berjalan di perangkatmu, rahasia</span></span>${icon.next}</a>` }),
+      <a class="card link" href="#/asisten" style="flex-direction:row;align-items:center"><span class="flex1"><b>Ngobrol dengan AI dulu</b><br><span class="small muted">Jawaban cepat, tanpa identitas</span></span>${icon.next}</a>` }),
       mount(r) { onAct(r, { link: async () => { const c = $("#cc", r).value.trim(); const cd = await companionByCode(c).catch(() => null); if (!cd) return toast("Kode tidak ditemukan.");
         await saveProfile({ companionId: cd.uid, companionName: cd.name || "Pendamping", companionOrg: cd.org || "", companionHours: cd.hours || "" }); await ctx.refresh(); toast("Terhubung."); ctx.go("#/chat"); } }); } };
   }
@@ -77,8 +124,7 @@ export async function userChat(ctx) {
         root: holder, meId: uid(), myName: p.displayName || p.alias || "Saya", head: { title: name, sub, back: "#/dukungan", onHead: info }, notes: [NOTE_1],
         menu: [{ label: "⚠ Butuh bantuan sekarang", act: "help", danger: true }, { label: "Info pendamping", act: "info" }, ...("Notification" in window && Notification.permission === "default" ? [{ label: "Beri tahu saya jika ada balasan", act: "notif" }] : [])],
         onMenu: (a) => (a === "help" ? help() : a === "info" ? info() : a === "notif" ? Notification.requestPermission().then((v) => toast(v === "granted" ? "Notifikasi aktif. Isi pesan tidak ditampilkan." : "Notifikasi tidak diizinkan.")) : null),
-        onSend: (msg) => conv.send(msg), onTyping: (on) => conv?.onTyping(on), onReact: (m, e) => conv.onReact(m, e), onDelete: (m) => conv.onDelete(m),
-        loadImage: (m) => conv.loadImg(m), onSeen: () => conv?.read()
+        ...late(() => conv)
       });
       chat.__sub = sub;
       ctx.cleanup.push(() => chat.destroy());
@@ -137,8 +183,7 @@ export async function pesan(ctx, [sel]) {
         root: r.querySelector(".wa-holder"), meId: uid(), myName: ctx.profile.displayName || "Pendamping", head: { title: nm, sub, back: "#/staf/pesan", onHead: () => ctx.go(`#/dampingan/${cur.u.id}`) }, notes: [NOTE_1],
         menu: [{ label: "Lihat data dampingan", act: "data" }],
         onMenu: (a) => a === "data" && ctx.go(`#/dampingan/${cur.u.id}`),
-        onSend: (msg) => conv.send(msg), onTyping: (on) => conv?.onTyping(on), onReact: (m, e) => conv.onReact(m, e), onDelete: (m) => conv.onDelete(m),
-        loadImage: (m) => conv.loadImg(m), onSeen: () => conv?.read()
+        ...late(() => conv)
       });
       chat.__sub = sub; ctx.cleanup.push(() => chat.destroy());
       setViewing(cur.u.id);
@@ -173,7 +218,7 @@ async function room(ctx, rid) {
     wide: ctx.isStaff,
     async mount(r) {
       onAct(r, { ...staffLogout, rand: async () => { await saveProfile({ communityName: randomCommunityName() }); await ctx.refresh(); toast("Nama samaran diganti."); ctx.go(location.hash); } });
-      if (!rm) { document.body.classList.toggle("chat-open", innerWidth < 900 ? false : false); return; }
+      if (!rm) return;
       await openRoom(ctx, r, rm, myName);
     }
   };
@@ -184,26 +229,33 @@ async function openRoom(ctx, r, rm, myName) {
   let members = [], dec = [], first = true, mem = null; const urls = {};
   const names = () => Object.fromEntries(members.map((m) => [m.id, m.name]));
   const subDefault = () => `${members.length} anggota · ketuk untuk info grup`;
-  const view = () => dec.map((m) => {
+  const P = usePrefs(ctx, () => dec.length && chat.setMessages(view()));
+  const view = () => dec.filter((m) => !P.hidden[m.id]).map((m) => {
     const mine = m.raw.sender === me;
     return { ...m, mine, senderId: m.raw.sender, senderName: mine ? "Kamu" : (m.raw.name || "Anggota"), staff: !!m.raw.staff, status: mine ? CD.roomStatus(m, members) : null,
-      imgUrl: m.img ? urls[m.id] : null, blur: m.img && !mine && !urls[m.id] && !m.__seen };
+      mediaUrl: urls[m.id] || null, blur: m.img && !mine && !urls[m.id] && !m.__seen, starred: !!P.star[m.id] };
   });
-  const loadImg = async (m) => { if (urls[m.id] || !m.raw.media) return urls[m.id]; try { urls[m.id] = await CD.roomImage(rid, m); const d = dec.find((x) => x.id === m.id); if (d) d.__seen = true; chat.setMessages(view()); return urls[m.id]; } catch { return null; } };
+  const loadImg = async (m) => { if (urls[m.id] || !m.raw.media) return urls[m.id]; try { urls[m.id] = await CD.roomMedia(rid, m); const d = dec.find((x) => x.id === m.id); if (d) d.__seen = true; chat.setMessages(view()); return urls[m.id]; } catch { return null; } };
+  let pins = [];
   let lastRead = 0; const seen = () => { if (!document.hidden && mem && Date.now() - lastRead > 2000) { lastRead = Date.now(); CD.setRoomRead(rid); } };
   const chat = mountChat({
-    root: r.querySelector(".wa-holder"), group: true, canModerate: ctx.isStaff, meId: me, myName,
+    root: r.querySelector(".wa-holder"), group: true, canModerate: ctx.isStaff, canPin: ctx.isStaff, meId: me, myName,
     head: { title: rm.name, sub: "memuat…", back: "#/komunitas", onHead: groupInfo }, notes: [NOTE_G],
     menu: [{ label: "Info grup", act: "info" }, { label: "Aturan grup", act: "rules" }, { label: "Keluar dari grup", act: "leave", danger: true }],
     onMenu: (a) => (a === "info" ? groupInfo() : a === "rules" ? rules() : leave()),
     onSend: (msg) => CD.sendRoom(rid, { ...msg, text: ctx.isStaff ? msg.text : maskText(msg.text) }, { name: myName, staff: ctx.isStaff }),
     onTyping: (on) => mem && CD.setRoomTyping(rid, on),
     onReact: (m, e) => CD.reactRoom(rid, m, e),
-    onDelete: async (m) => { if (await confirmBox(m.mine ? "Hapus pesan untuk semua?" : "Hapus pesan ini sebagai moderator?", m.mine ? "Pesan diganti keterangan “dihapus”." : "Semua anggota akan melihat “Pesan ini dihapus moderator”.", "Hapus")) await CD.deleteRoomMsg(rid, m, !m.mine); },
+    onDeleteForAll: async (msgs, asMod) => { for (const m of msgs) await CD.deleteRoomMsg(rid, m, !!asMod && !m.mine); },
+    onDeleteForMe: (ids) => CD.hideForMe(ids),
+    onEdit: (m, text) => CD.editRoomMsg(rid, m, ctx.isStaff ? text : maskText(text)),
+    onStar: (msgs, on) => CD.setStar(msgs.map((m) => m.id), on, "r:" + rid),
+    onPin: (m, on) => { const cur = pins.filter((x) => x !== m.id); return CD.setRoomPins(rid, on ? [m.id, ...cur] : cur); },
+    onForward: (msgs) => forwardPicker(ctx, msgs, () => CD.roomKeyOf(rid)),
     onReport: async (m) => { const v = await modal(`<h2>Laporkan pesan</h2><p class="small muted">Moderator akan meninjau. Pengirim tidak tahu siapa yang melapor.</p><div class="stack">${[["identitas", "Membuka identitas orang"], ["jualan", "Menjual obat atau iklan"], ["kasar", "Kasar atau menghina"], ["bahaya", "Info kesehatan berbahaya"], ["lain", "Lainnya"]].map(([v, l]) => `<button class="opt" data-val="${v}">${l}</button>`).join("")}</div>`); if (v) { await CD.reportRoomMsg(rid, m, v); toast("Terima kasih. Moderator akan meninjau."); } },
     onInfo: (m) => { const rd = members.filter((x) => x.id !== me && (x.readAt || 0) >= m.at), nr = members.filter((x) => x.id !== me && (x.readAt || 0) < m.at && (x.joinedAt || 0) <= m.at);
       modal(`<h2>Info pesan</h2><b class="small" style="color:#2E9BDA">Dibaca oleh (${rd.length})</b><div class="stack">${rd.map((x) => `<div class="row small">${avatar(x.name, "sm")}${esc(x.name)}</div>`).join("") || `<span class="small muted">Belum ada</span>`}</div><b class="small muted">Belum dibaca (${nr.length})</b><div class="stack">${nr.slice(0, 30).map((x) => `<div class="row small">${avatar(x.name, "sm")}${esc(x.name)}</div>`).join("") || `<span class="small muted">-</span>`}</div>`); },
-    loadImage: loadImg, onSeen: seen, nameOf: (u) => names()[u]
+    loadMedia: loadImg, onSeen: seen, nameOf: (u) => names()[u]
   });
   chat.__sub = "";
   ctx.cleanup.push(() => chat.destroy());
@@ -223,6 +275,7 @@ async function openRoom(ctx, r, rm, myName) {
   if (mem.name !== myName) CD.joinRoom(rid, myName, ctx.isStaff).catch(() => {});
   let rk = await roomKey(rid).catch(() => null) || await joinRoomKey(rid).catch(() => null);
   const start = () => {
+    ctx.cleanup.push(CD.watchRoomPins(rid, (ids) => { pins = ids; chat.setPins(ids); }));
     ctx.cleanup.push(CD.watchRoom(rid, async (d) => {
       dec = await CD.decryptRoom(rid, d);
       chat.setMessages(view(), first ? { unreadAfter: mem.readAt || 0 } : {}); first = false;

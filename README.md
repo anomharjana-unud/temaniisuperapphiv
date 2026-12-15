@@ -102,22 +102,60 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
   - Di grup, kunci dibagikan otomatis ke anggota baru oleh anggota atau moderator yang sedang online.
   - Detail ada di `KEAMANAN.md` paket server.
 
-### Tanya AI yang berjalan di perangkat (offline)
-- **Mesin**: [wllama](https://github.com/ngxson/wllama) v4 (llama.cpp untuk browser, MIT), sudah disertakan di `js/vendor/wllama/`.
-  - Memakai WebGPU bila ada, dan otomatis beralih ke CPU bila tidak.
-- **Model**: dua pilihan, diunduh sekali dari Hugging Face lalu disimpan di perangkat. Setelah itu AI bisa dipakai tanpa internet.
-  - **Teman Ringan**: Qwen3.5-0.8B (Apache 2.0), ±533 MB.
-  - **Teman Pintar**: Qwen3.5-2B, ±1,28 GB.
-- **Jawaban**: muncul bertahap dengan efek mengetik, dan jawaban panjang tampil utuh. Bila batas panjang tercapai, muncul tombol **Lanjutkan jawaban**.
+## Fitur versi 4
+
+### Tanya AI cloud (Gemini gratis, bisa ganti Claude/OpenAI)
+- Pertanyaan dikirim lewat **Cloudflare Worker** Temanii (folder `ai-worker` di paket server). Kunci API ada di Worker, tidak di aplikasi.
+- Jawaban mengalir kata demi kata (cepat terasa), dirender dengan poin dan huruf tebal.
 - **Pengaman**:
-  - Pesan krisis selalu dijawab dengan teks tetap berisi nomor krisis, tanpa melewati AI.
-  - Pertanyaan tentang dosis atau keluhan diberi tautan ke pendamping dan layanan.
-- **Sebelum model diunduh**: Teman menjawab dari FAQ terverifikasi, dengan efek mengetik yang sama.
-- **Pengaturan** (URL model, panjang jawaban, suhu) ada di `js/config.js` → `APP.ai`. Untuk menyalin model ke hosting sendiri, ganti `url`.
+  - Nama, status HIV, dan data kesehatan tidak pernah dikirim.
+  - Nomor HP dan email disamarkan sebelum dikirim.
+  - Pesan krisis dijawab dengan teks tetap tanpa melewati AI.
+  - Rujukan dari FAQ terverifikasi ikut dikirim agar jawaban akurat.
+- Pengguna menyetujui pemberitahuan privasi sekali sebelum memakai AI.
+- Tanpa internet, bila kuota penuh, atau bila `APP.ai.endpoint` masih kosong, Teman menjawab dari FAQ.
+- Cara pasang: `ai-worker/PANDUAN-AI.md`. Model offline (wllama) sudah dihapus.
+
+### Chat ala WhatsApp, lengkap
+- **Tekan lama** pesan (atau klik kanan / panah ⌄ di komputer) untuk masuk mode pilih. Ketuk pesan lain untuk memilih beberapa sekaligus.
+- **Aksi**: Balas, Bintangi, Sematkan, Salin, Teruskan, Hapus, serta menu ⋮ (Info, Edit, Laporkan, Pilih semua). Geser pesan ke kanan juga untuk membalas.
+- **Hapus untuk saya** (kapan saja) dan **Hapus untuk semua orang** (pesan sendiri, maks. 48 jam). Moderator bisa menghapus pesan siapa pun di grup.
+- **Edit** pesan teks sendiri dalam 15 menit (tanda "diedit").
+- **Teruskan** ke chat pendamping atau grup lain (maks. 5 tujuan). Isinya dienkripsi ulang dengan kunci tujuan.
+- **Pesan suara**: tahan atau ketuk mikrofon, maks. 2 menit, putar 1×/1,5×/2×.
+- **Dokumen PDF** maks. ±700 KB, dan **foto** dengan keterangan.
+- **Pesan berbintang**, **sematkan** (maks. 3; di grup hanya moderator), **cari** isi chat, **bersihkan chat**.
+- Semua tetap **terenkripsi end-to-end**. Bintang dan "hapus untuk saya" tersimpan privat di akunmu.
+
+### Carousel "Info & tips terbaru" di Beranda
+- Dikelola admin di **Admin → Sorotan beranda**.
+- Isi tiap kartu: judul, ringkasan, gambar unggahan (dikompres otomatis), video YouTube, tautan Instagram/TikTok/Facebook/X, tombol ajakan, dan sumber.
+- Bisa diatur tanggal mulai dan berhenti tayang. Kartu berputar otomatis tiap 6 detik dan bisa digeser.
+
+### Materi edukasi yang lebih hidup + bisa dibagikan
+- Admin → Konten → Edukasi kini punya kolom gambar sampul, galeri, video, isi berformat (subjudul, daftar, tebal, tautan), tautan terkait, dan sumber asli.
+- **Video YouTube** diputar di aplikasi dalam mode privasi (`youtube-nocookie`). YouTube baru dihubungi setelah pengguna menekan putar.
+- **Instagram/TikTok** tampil sebagai kartu yang membuka aplikasinya, tanpa memuat skrip pelacak.
+- **Bagikan** memakai menu berbagi HP atau salin tautan. Tautannya `…/#/baca/<id>`, dan siapa pun bisa membuka materi lengkapnya tanpa mendaftar, dengan ajakan bergabung.
+- Setiap materi dan sorotan menampilkan **jumlah dibaca** (sekali per perangkat per hari) dan **jumlah dibagikan**. Admin melihat angkanya di tabel konten.
+
+### Riwayat perasaan (Dukungan)
+- Persentase tiap perasaan untuk **7 hari, 30 hari, 3 bulan, dan 1 tahun**.
+- Perbandingan "hari berat & kurang" dengan periode sebelumnya.
+- Kalender warna harian untuk 7 dan 30 hari; grafik rata-rata mingguan untuk 3 bulan dan setahun.
+
+### Riwayat skrining (`#/riwayat`, dari Kesehatanku atau Semua fitur)
+- Semua skrining tercatat dan tampil di satu tempat: risiko HIV, tes HIV, IMS, TB, SRQ-20, kualitas hidup, keluhan, dan viral load.
+- Untuk setiap jenis: hasil terakhir, riwayat titik berwarna (dengan ikon), dan grafik tren (SRQ-20 dengan garis batas, kualitas hidup dengan zona "baik").
+- **Jadwal berikutnya**, dengan tanda **terlambat** bila lewat jadwal.
+- **Motivasi**: cincin "skrining terkini", jumlah skrining 12 bulan, dan rangkaian bulan berturut-turut.
+- Cek IMS kini punya tombol **Simpan ke riwayat skrining**.
 
 ## Batasan yang disengaja (paket gratis Spark)
 
 - **Notifikasi chat hanya saat aplikasi/peramban terbuka.** Push ke HP yang aplikasinya tertutup butuh Cloud Functions (Blaze).
 - **Pengingat obat:** notifikasi peramban saat aplikasi aktif, ditambah file kalender `.ics` yang bisa diunduh. Push dari server tidak dipakai karena butuh Cloud Functions (Blaze).
 - **Foto chat disimpan terenkripsi di Firestore**, bukan di Firebase Storage yang butuh Blaze. Ukurannya maksimal ±560 KB setelah kompresi, dan setiap foto memakai ±0,7 MB kuota (1 GiB gratis).
-- **AI** berjalan di perangkat. Di HP murah tanpa WebGPU jawabannya lebih lambat (beberapa kata per detik). Model 2B butuh RAM ≥ 6 GB.
+- **Gambar konten publik** disimpan sebagai dokumen Firestore (`pubmedia`, maks. ±650 KB per gambar), bukan Storage. Video tidak diunggah: pakai tautan YouTube.
+- **Pesan suara dan PDF** disimpan terenkripsi di Firestore (maks. ±700 KB per berkas).
+- **AI** memakai paket gratis Gemini. Kuotanya terbatas per menit dan per hari; bila penuh, Teman menjawab dari FAQ.

@@ -49,9 +49,11 @@ export const CAT = {
   tes: "c-rose", cegah: "c-coral", obat: "c-plum", pantau: "c-sage", dukung: "c-amber", lain: "c-slate", staf: "c-ink"
 };
 
+FI.riwayat = FI.pencapaian;
+
 /** [kunci ikon, label, tautan, kategori] */
 export const GROUPS = [
-  ["Tes dan skrining", "tes", [["skrining", "Skrining risiko", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ims", "Cek IMS", "#/ims"], ["ajak", "Ajak tes", "#/ajak-tes"]]],
+  ["Tes dan skrining", "tes", [["skrining", "Skrining risiko", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ims", "Cek IMS", "#/ims"], ["ajak", "Ajak tes", "#/ajak-tes"], ["riwayat", "Riwayat skrining", "#/riwayat"]]],
   ["Pencegahan", "cegah", [["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["kondom", "Kondom & pelicin", "#/layanan/kondom"], ["napza", "Napza lebih aman", "#/napza"]]],
   ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["obat", "Obat & stok", "#/obat"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
   ["Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan"], ["efek", "Keluhan & efek samping", "#/efek"], ["tb", "Skrining TB", "#/tb"], ["jiwa", "Kesehatan jiwa", "#/srq"], ["kualitas", "Kualitas hidup", "#/kualitas"]]],

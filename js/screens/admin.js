@@ -6,64 +6,141 @@ import { staffBackground } from "../bg.js";
 import { esc, onAct, toast, modal, confirmBox, $ } from "../ui.js";
 import { ago, fmtDate, ymd, download, csv } from "../util.js";
 import { DEFAULTS } from "../defaults.js";
+import { uploadPublicImage, deletePublicImage, hydrateImages, imgTag, linkInfo, fmtCount } from "../media.js";
 import { staffShell, staffLogout } from "./staff.js";
 
-// Skema formulir untuk koleksi yang dikelola admin.
+// Skema formulir untuk koleksi yang dikelola admin. Jenis: area, number, bool, list, image, gallery, video, url, date, select:a|b, sep.
+const TONE_OPT = "select:|rose|coral|plum|sage|amber|slate";
 const SCHEMA = {
-  content: { label: "Edukasi", title: "title", fields: [["title", "Judul"], ["cat", "Kategori (Dasar, Pengobatan, Pencegahan, Hak, Keluarga, Psikososial, Rohani, Produktif)"], ["meta", "Keterangan singkat, contoh 3 menit"], ["order", "Urutan", "number"], ["body", "Isi (baris kosong = paragraf baru)", "area"], ["source", "Sumber"]] },
+  highlights: { label: "Sorotan beranda (carousel)", title: "title", view: "info", fields: [["title", "Judul"], ["cat", "Label kecil, contoh Info, Tips, Fakta, Penting, Acara"], ["summary", "Ringkasan 1–2 kalimat (tampil di carousel)", "area"],
+    ["active", "Tayang", "bool", true], ["order", "Urutan", "number"], ["start", "Mulai tayang (boleh kosong)", "date"], ["end", "Berhenti tayang (boleh kosong)", "date"], ["tone", "Warna latar bila tanpa gambar", TONE_OPT],
+    ["—", "Media", "sep"], ["image", "Gambar", "image"], ["video", "Video: tautan YouTube (diputar di aplikasi) atau Instagram/TikTok/Facebook (kartu tautan)", "video"], ["link", "Tautan media sosial / situs (opsional)", "url"], ["linkLabel", "Teks tautan, contoh Lihat di Instagram"],
+    ["—", "Isi & ajakan", "sep"], ["body", "Isi lengkap (markdown sederhana)", "area"], ["cta", "Teks tombol, contoh Skrining TB"], ["ctaLink", "Tujuan tombol: #/tb, #/pep, atau https://…"], ["contentId", "ID materi edukasi terkait (opsional)"],
+    ["—", "Sumber", "sep"], ["source", "Nama sumber"], ["sourceUrl", "Tautan sumber asli", "url"]] },
+  content: { label: "Edukasi", title: "title", view: "baca", fields: [["title", "Judul"], ["cat", "Kategori (Dasar, Pengobatan, Pencegahan, Hak, Keluarga, Psikososial, Rohani, Produktif)"], ["meta", "Keterangan singkat, contoh 3 menit"], ["summary", "Ringkasan (tampil di daftar dan saat dibagikan)", "area"], ["order", "Urutan", "number"], ["active", "Tayang", "bool", true],
+    ["—", "Media", "sep"], ["cover", "Gambar sampul", "image"], ["video", "Video: tautan YouTube (diputar di aplikasi) atau Instagram/TikTok (kartu tautan)", "video"], ["gallery", "Galeri gambar", "gallery"],
+    ["—", "Isi", "sep"], ["body", "Isi. Markdown sederhana: **tebal**, *miring*, - daftar, ## subjudul, [teks](https://…). Baris kosong = paragraf baru", "area"], ["links", "Tautan terkait, satu per baris: Label | https://… (Instagram, TikTok, YouTube, situs)", "area"],
+    ["—", "Sumber", "sep"], ["source", "Nama sumber, contoh Kemenkes RI 2024"], ["sourceUrl", "Tautan sumber asli", "url"]] },
   quiz: { label: "Kuis mitos/fakta", title: "statement", fields: [["statement", "Pernyataan", "area"], ["answer", "Jawaban: mitos atau fakta"], ["explain", "Penjelasan", "area"]] },
   faq: { label: "Asisten (FAQ)", title: "q", fields: [["q", "Pertanyaan"], ["keywords", "Kata kunci, pisahkan koma", "list"], ["a", "Jawaban", "area"], ["source", "Sumber"], ["link", "Tautan di aplikasi, contoh #/obat"]] },
   rooms: { label: "Ruang komunitas", title: "name", fields: [["name", "Nama ruang"], ["desc", "Deskripsi"], ["order", "Urutan", "number"]] },
   services: { label: "Layanan", title: "name", fields: [["name", "Nama layanan"], ["type", "Jenis (Puskesmas, RS, Klinik, LSM, Hukum, Psikolog)"], ["city", "Kota"], ["address", "Alamat"], ["hours", "Jam buka"], ["phone", "Telepon"], ["lat", "Lintang", "number"], ["lng", "Bujur", "number"], ["friendly", "Ramah populasi kunci", "bool"], ["tags", "Layanan: tes, prep, pep, arv, ims, tb, kia, kondom, hivst, napza, hukum, psikolog", "list"]] },
-  rewards: { label: "Hadiah", title: "name", fields: [["name", "Nama hadiah"], ["cost", "Poin", "number"], ["active", "Aktif", "bool"]] },
+  rewards: { label: "Hadiah", title: "name", fields: [["name", "Nama hadiah"], ["cost", "Poin", "number"], ["active", "Aktif", "bool", true]] },
   qol: { label: "Kuesioner kualitas hidup", title: "text", fields: [["text", "Pertanyaan", "area"], ["domain", "Domain"], ["order", "Urutan", "number"]] }
 };
+const imgRefs = (col, x) => SCHEMA[col].fields.flatMap(([k, , t]) => (t === "image" ? [x?.[k]] : t === "gallery" ? x?.[k] || [] : [])).filter((r) => String(r || "").startsWith("pm:"));
 
+const prevHtml = (refs, k) => refs.filter(Boolean).map((ref) => `<span class="pv">${imgTag(ref, "")}<button type="button" data-rm="${esc(ref)}" data-k="${k}" aria-label="Hapus gambar">×</button></span>`).join("");
 function formFor(col, item = {}) {
-  const f = SCHEMA[col].fields.map(([k, l, t]) => {
-    const v = item[k] ?? "";
-    if (t === "area") return `<label class="small">${l}<textarea class="in" name="${k}" rows="5">${esc(v)}</textarea></label>`;
+  const f = SCHEMA[col].fields.map(([k, l, t, def]) => {
+    const v = item[k] ?? (item.id ? "" : def ?? "");
+    if (t === "sep") return `<div class="fsep">${l}</div>`;
+    if (t === "area") return `<label class="small">${l}<textarea class="in" name="${k}" rows="${k === "body" ? 8 : 3}">${esc(v)}</textarea></label>`;
     if (t === "bool") return `<label class="row small"><input type="checkbox" name="${k}" value="1" ${v ? "checked" : ""}> ${l}</label>`;
     if (t === "list") return `<label class="small">${l}<input class="in" name="${k}" value="${esc((v || []).join(", "))}"></label>`;
-    return `<label class="small">${l}<input class="in" name="${k}" ${t === "number" ? 'type="number" step="any"' : ""} value="${esc(v)}"></label>`;
+    if (t?.startsWith("select:")) return `<label class="small">${l}<select class="in" name="${k}">${t.slice(7).split("|").map((o) => `<option value="${o}" ${o === v ? "selected" : ""}>${o || "otomatis"}</option>`).join("")}</select></label>`;
+    if (t === "image" || t === "gallery") {
+      const refs = t === "gallery" ? v || [] : v ? [v] : [];
+      return `<div class="up small" data-up="${k}" data-multi="${t === "gallery" ? 1 : ""}"><span>${l}</span><input type="hidden" name="${k}" value="${esc(refs.join("\n"))}">
+        <div class="up-prev">${prevHtml(refs, k)}</div>
+        <div class="up-row"><label class="btn sm gray" style="cursor:pointer">Unggah gambar<input type="file" accept="image/*" ${t === "gallery" ? "multiple" : ""} hidden data-file="${k}"></label>
+        <input class="in" type="url" placeholder="atau tempel tautan gambar https://…" data-url="${k}"></div><span class="admin-hint">Dikompres otomatis (maks. ±650 KB), data lokasi foto dihapus. Pastikan tidak ada wajah atau identitas orang tanpa izin.</span></div>`;
+    }
+    if (t === "video") return `<label class="small">${l}<input class="in" type="url" name="${k}" value="${esc(v)}" placeholder="https://youtu.be/… atau https://www.instagram.com/reel/…"><span class="admin-hint" data-vinfo="${k}"></span></label>`;
+    return `<label class="small">${l}<input class="in" name="${k}" ${t === "number" ? 'type="number" step="any"' : t === "date" ? 'type="date"' : t === "url" ? 'type="url" placeholder="https://…"' : ""} value="${esc(v)}"></label>`;
   }).join("");
-  return `<form class="stack" style="max-height:75vh;overflow:auto"><h2>${item.id ? "Ubah" : "Tambah"} ${SCHEMA[col].label}</h2>
+  return `<form class="stack" style="max-height:78vh;overflow:auto"><h2>${item.id ? "Ubah" : "Tambah"} ${SCHEMA[col].label}</h2>
     ${item.id ? "" : `<label class="small">ID (huruf kecil dan tanda hubung, boleh kosong)<input class="in" name="__id" pattern="[a-z0-9-]*"></label>`}${f}
     <button class="btn" data-val="__form">Simpan</button></form>`;
+}
+// Unggahan gambar & pratinjau video di dalam formulir admin (didelegasikan, aktif selama dialog terbuka).
+let upBound = false;
+function bindUploads() {
+  if (upBound) return; upBound = true;
+  const setRefs = (box, refs) => { box.querySelector("input[type=hidden]").value = refs.join("\n"); box.querySelector(".up-prev").innerHTML = prevHtml(refs, box.dataset.up); hydrateImages(box); };
+  const refsOf = (box) => box.querySelector("input[type=hidden]").value.split("\n").filter(Boolean);
+  document.addEventListener("change", async (e) => {
+    const inp = e.target.closest(".modal [data-file]"); if (!inp) return;
+    const box = inp.closest("[data-up]"); const multi = !!box.dataset.multi;
+    for (const f of [...inp.files].slice(0, multi ? 8 : 1)) {
+      try { toast("Mengunggah gambar…"); const ref = await uploadPublicImage(f, uid()); setRefs(box, multi ? [...refsOf(box), ref] : [ref]); toast("Gambar siap. Jangan lupa Simpan."); }
+      catch (err) { toast(err.message || "Gambar gagal diunggah."); }
+    }
+    inp.value = "";
+  });
+  document.addEventListener("keydown", (e) => {
+    const u = e.target.closest?.(".modal [data-url]"); if (!u || e.key !== "Enter") return; e.preventDefault(); u.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  document.addEventListener("change", (e) => {
+    const u = e.target.closest(".modal [data-url]"); if (!u) return;
+    const box = u.closest("[data-up]"); const url = u.value.trim(); if (!/^https:\/\/\S+$/.test(url)) { if (url) toast("Tautan gambar harus diawali https://"); return; }
+    setRefs(box, box.dataset.multi ? [...refsOf(box), url] : [url]); u.value = "";
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".modal [data-rm]"); if (!b) return; e.preventDefault();
+    const box = b.closest("[data-up]"); setRefs(box, refsOf(box).filter((r) => r !== b.dataset.rm));
+  });
+  document.addEventListener("input", (e) => {
+    const v = e.target.closest(".modal input[name=video]"); if (!v) return;
+    const i = linkInfo(v.value); const h = v.parentElement.querySelector("[data-vinfo]");
+    if (h) h.textContent = !v.value.trim() ? "" : !i ? "Tautan tidak dikenali." : i.kind === "yt" ? "✓ YouTube: diputar langsung di aplikasi (mode privasi)." : `✓ ${i.platform}: tampil sebagai kartu yang membuka ${i.platform}.`;
+  });
 }
 function parse(col, v) {
   const out = {};
   for (const [k, , t] of SCHEMA[col].fields) {
+    if (t === "sep") continue;
     const x = v[k];
     if (t === "number") { if (x !== "" && x != null) out[k] = Number(x); }
     else if (t === "bool") out[k] = x === "1";
     else if (t === "list") out[k] = String(x || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    else if (t === "gallery") out[k] = String(x || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 12);
+    else if (t === "url" || t === "video") { const u = String(x || "").trim(); out[k] = /^https?:\/\//.test(u) ? u : ""; }
     else out[k] = String(x || "").trim();
   }
+  if ("summary" in out || "body" in out) out.updatedAt = Date.now();
   return out;
 }
 
+// Isi pratinjau gambar di dialog yang baru terbuka.
+function openPreview() { const t = setTimeout(() => document.querySelectorAll(".modal [data-up]").forEach(hydrateImages), 60); return () => clearTimeout(t); }
+
 async function crud(ctx, cols, active, title, intro = "") {
   const data = {}; for (const c of cols) data[c] = await list(collection(db, c));
-  const body = cols.map((c) => `<section class="card"><div class="between"><b>${SCHEMA[c].label} (${data[c].length})</b><div class="row">
-      ${!data[c].length && DEFAULTS[c]?.length ? `<button class="btn sm gray" data-act="seed" data-col="${c}">Impor contoh bawaan</button>` : ""}<button class="btn sm" data-act="add" data-col="${c}">Tambah</button></div></div>
+  bindUploads();
+  const stats = cols.some((c) => SCHEMA[c].view) ? Object.fromEntries((await list(collection(db, "contentStats")).catch(() => [])).map((x) => [x.id, x])) : {};
+  const statOf = (c, x) => { if (!SCHEMA[c].view) return ""; const s = stats[(c === "highlights" ? "s-" : "") + x.id] || {}; return `<br><span class="tiny muted">${fmtCount(s.reads || 0)} dibaca · ${fmtCount(s.shares || 0)} dibagikan${x.video ? " · ▶ video" : ""}${x.cover || x.image ? " · 🖼" : ""}</span>`; };
+  const body = cols.map((c) => `<section class="card"><div class="between" style="flex-wrap:wrap;gap:8px"><b>${SCHEMA[c].label} (${data[c].length})</b><div class="row" style="flex-wrap:wrap">
+      ${!data[c].length && DEFAULTS[c]?.length ? `<button class="btn sm gray" data-act="seed" data-col="${c}">Impor contoh bawaan</button>` : ""}${SCHEMA[c].view ? `<button class="btn sm gray" data-act="gc">Bersihkan gambar</button>` : ""}<button class="btn sm" data-act="add" data-col="${c}">Tambah</button></div></div>
       ${!data[c].length ? `<span class="small muted">Belum ada di server. Aplikasi memakai contoh bawaan sampai kamu menambah data.</span>` : ""}
-      <div class="tbl-wrap"><table class="t"><tbody>${sortBy(data[c], "order", 1).map((x) => `<tr><td style="width:70%">${esc(String(x[SCHEMA[c].title] || x.id).slice(0, 120))}${x.active === false ? ` <span class="badge">nonaktif</span>` : ""}${c === "services" && /^\[/.test(x.name || "") ? ` <span class="badge warn">contoh</span>` : ""}</td>
-        <td><div class="row"><button class="btn sm gray" data-act="edit" data-col="${c}" data-id="${esc(x.id)}">Ubah</button><button class="btn sm gray" data-act="del" data-col="${c}" data-id="${esc(x.id)}">Hapus</button></div></td></tr>`).join("")}</tbody></table></div></section>`).join("");
+      <div class="tbl-wrap"><table class="t"><tbody>${sortBy(data[c], "order", 1).map((x) => `<tr><td style="width:70%">${esc(String(x[SCHEMA[c].title] || x.id).slice(0, 120))}${x.active === false ? ` <span class="badge">nonaktif</span>` : ""}${c === "services" && /^\[/.test(x.name || "") ? ` <span class="badge warn">contoh</span>` : ""}${statOf(c, x)}</td>
+        <td><div class="row">${SCHEMA[c].view ? `<a class="btn sm gray" href="#/${SCHEMA[c].view}/${esc(x.id)}" target="_blank" rel="noopener">Lihat</a>` : ""}<button class="btn sm gray" data-act="edit" data-col="${c}" data-id="${esc(x.id)}">Ubah</button><button class="btn sm gray" data-act="del" data-col="${c}" data-id="${esc(x.id)}">Hapus</button></div></td></tr>`).join("")}</tbody></table></div></section>`).join("");
   return { wide: true, html: staffShell(ctx, active, title, (intro ? `<p class="small muted">${intro}</p>` : "") + body),
     mount(r) { onAct(r, { ...staffLogout,
-      add: async (el) => { const c = el.dataset.col; const v = await modal(formFor(c)); if (!v) return; const d = parse(c, v);
+      add: async (el) => { const c = el.dataset.col; const pv = openPreview(); const v = await modal(formFor(c)); pv(); if (!v) return; const d = parse(c, v);
         if (v.__id) await setDoc(doc(db, c, v.__id), d); else await addDoc(collection(db, c), d); toast("Tersimpan."); ctx.refreshRoute(); },
-      edit: async (el) => { const c = el.dataset.col; const it = data[c].find((x) => x.id === el.dataset.id); const v = await modal(formFor(c, it)); if (!v) return;
-        await setDoc(doc(db, c, it.id), parse(c, v)); toast("Tersimpan."); ctx.refreshRoute(); },
-      del: async (el) => { if (!(await confirmBox("Hapus data ini?", "Data yang dihapus tidak bisa dikembalikan.", "Hapus"))) return; await deleteDoc(doc(db, el.dataset.col, el.dataset.id)); ctx.refreshRoute(); },
+      edit: async (el) => { const c = el.dataset.col; const it = data[c].find((x) => x.id === el.dataset.id); const pv = openPreview(); const v = await modal(formFor(c, it)); pv(); if (!v) return;
+        const d = parse(c, v); await setDoc(doc(db, c, it.id), d);
+        const keep = new Set(imgRefs(c, d)); imgRefs(c, it).filter((r) => !keep.has(r)).forEach(deletePublicImage);
+        toast("Tersimpan."); ctx.refreshRoute(); },
+      del: async (el) => { if (!(await confirmBox("Hapus data ini?", "Data yang dihapus tidak bisa dikembalikan.", "Hapus"))) return;
+        const c = el.dataset.col, it = data[c].find((x) => x.id === el.dataset.id);
+        await deleteDoc(doc(db, c, el.dataset.id)); imgRefs(c, it).forEach(deletePublicImage); ctx.refreshRoute(); },
+      gc: async () => { // gambar yang diunggah tapi tidak dipakai (misalnya formulir dibatalkan)
+        const used = new Set(); for (const c of ["content", "highlights"]) for (const x of await list(collection(db, c))) imgRefs(c, x).forEach((r) => used.add(r));
+        const all = await list(collection(db, "pubmedia")); const orphan = all.filter((m) => !used.has("pm:" + m.id) && Date.now() - (m.at || 0) > 864e5);
+        if (!orphan.length) return toast("Tidak ada gambar yang tak terpakai.");
+        if (!(await confirmBox(`Hapus ${orphan.length} gambar tak terpakai?`, "Gambar yang tidak dipakai materi atau sorotan mana pun (lebih dari 1 hari).", "Hapus"))) return;
+        for (const m of orphan) await deleteDoc(doc(db, "pubmedia", m.id)); toast("Dibersihkan.");
+      },
       seed: async (el) => { const c = el.dataset.col; for (const x of DEFAULTS[c]) { const { id, ...d } = x; await setDoc(doc(db, c, id), d); } toast("Contoh bawaan diimpor."); ctx.refreshRoute(); }
     }); } };
 }
 
 export async function admin(ctx, [tab = "moderasi"]) {
   ctx.refreshRoute = () => ctx.go(location.hash);
-  if (tab === "konten") return crud(ctx, ["content", "quiz", "faq", "rooms", "qol"], "a-konten", "Konten", "Semua konten tampil ke pengguna setelah disimpan. Pastikan sudah ditelaah tim klinis.");
+  if (tab === "sorotan") return crud(ctx, ["highlights"], "a-sorotan", "Sorotan beranda", "Kartu info & tips yang berputar di beranda pengguna. Bisa berisi gambar, video YouTube, atau tautan Instagram/TikTok. Materi tampil setelah disimpan, jadi telaah dulu bersama tim klinis.");
+  if (tab === "konten") return crud(ctx, ["content", "quiz", "faq", "rooms", "qol"], "a-konten", "Konten", "Materi edukasi bisa dibagikan pengguna lewat tautan publik (terbaca tanpa masuk). Semua konten tampil setelah disimpan. Pastikan sudah ditelaah tim klinis.");
   if (tab === "layanan") return crud(ctx, ["services"], "a-layanan", "Direktori layanan", "Ganti semua data contoh bertanda [ ] dengan layanan nyata yang sudah dikonfirmasi.");
   if (tab === "hadiah") {
     const base = await crud(ctx, ["rewards"], "a-hadiah", "Hadiah dan penukaran");

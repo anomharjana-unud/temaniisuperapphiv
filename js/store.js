@@ -49,6 +49,8 @@ export async function listScreenings(type, u = uid()) { return sortBy(await list
 // ---------- check-in ----------
 export const setCheckin = (data, date = ymd()) => setDoc(doc(db, "users", uid(), "checkins", date), { ...data, date, at: Date.now() }, { merge: true });
 export async function getCheckin(date = ymd()) { const s = await getDoc(doc(db, "users", uid(), "checkins", date)); return s.exists() ? s.data() : {}; }
+/** Check-in harian yang berisi perasaan, dalam rentang `days` hari terakhir. */
+export async function listMoodCheckins(days = 400) { return (await list(query(sub("checkins"), where("date", ">=", ymd(addDays(new Date(), -days)))))).filter((x) => x.mood != null && x.mood !== ""); }
 export async function listCheckins(u = uid()) { return (await list(query(sub("checkins", u), where("date", ">=", ymd(addDays(new Date(), -400)))))).map((x) => x.date); }
 
 // ---------- chat dengan pendamping ----------
@@ -83,7 +85,12 @@ async function withDefault(col, key) {
   try { const r = await list(collection(db, col)); return r.length ? r : DEFAULTS[key]; } catch { return DEFAULTS[key]; }
 }
 export const listServices = () => withDefault("services", "services");
-export const listContent = async () => sortBy(await withDefault("content", "content"), "order", 1);
+export const listContent = async () => sortBy((await withDefault("content", "content")).filter((c) => c.active !== false), "order", 1);
+/** Sorotan beranda yang aktif dan dalam rentang tanggal tayang. */
+export async function listHighlights() {
+  const today = new Date().toISOString().slice(0, 10);
+  return sortBy((await withDefault("highlights", "highlights")).filter((h) => h.active !== false && (!h.start || h.start <= today) && (!h.end || h.end >= today)), "order", 1);
+}
 export const listQuiz = () => withDefault("quiz", "quiz");
 export const listFaq = () => withDefault("faq", "faq");
 export const listRooms = async () => sortBy(await withDefault("rooms", "rooms"), "order", 1);
