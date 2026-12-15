@@ -1,0 +1,160 @@
+// Titik masuk: autentikasi, router, dan penjaga alur.
+import { APP } from "./config.js";
+import { auth, configured, onAuthStateChanged } from "./firebase.js";
+import { getProfile, touch, setContext } from "./store.js";
+import { startChatWatch, applyBadges, setViewing } from "./chatmeta.js";
+import { $, page, loading, toast, setRailExtra } from "./ui.js";
+import { showInstallChoice } from "./install.js";
+import { setUid } from "./chatdata.js";
+import { loadLocalKeys } from "./crypto.js";
+import { startKeyService, stopKeyService } from "./bg.js";
+import { initGuards, showLock, forgetPin } from "./lock.js";
+
+document.title = APP.disguiseName;
+
+// [modul, fungsi, opsi]. public = bisa dibuka tanpa masuk; staff = khusus pendamping/admin; admin = khusus admin.
+const R = {
+  sambutan: ["onboarding", "sambutan", { public: true }], masuk: ["onboarding", "masuk", { public: true }],
+  daftar: ["onboarding", "daftar", { public: true }], profil: ["onboarding", "profil"], status: ["onboarding", "status"],
+  beranda: ["home", "beranda"], kesehatanku: ["home", "kesehatanku"], menu: ["home", "menu"],
+  skrining: ["screening", "skrining"], "hasil-skrining": ["screening", "hasil"], tes: ["screening", "tes"],
+  "cegah": ["prevention", "berandaCegah"], prep: ["prevention", "prep"], "ajak-tes": ["prevention", "ajakTes"], pep: ["prevention", "pep"], ims: ["prevention", "ims"], undangan: ["prevention", "undangan", { any: true }],
+  obat: ["treatment", "obat"], kepatuhan: ["treatment", "kepatuhan"], catatan: ["treatment", "catatan"], "baru-tahu": ["treatment", "baruTahu"],
+  "mulai-arv": ["treatment", "mulaiArv"], kembali: ["treatment", "kembali"], pindah: ["treatment", "pindah"], dosis: ["treatment", "dosisHarian"],
+  efek: ["clinical", "efek"], tb: ["clinical", "tb"], hamil: ["clinical", "hamil"], napza: ["clinical", "napza"],
+  srq: ["mental", "srq"], "srq-hasil": ["mental", "srqHasil"], kualitas: ["mental", "kualitas"],
+  chat: ["chat", "userChat"], asisten: ["assistant", "asisten"], dukungan: ["support", "dukungan"], edukasi: ["support", "edukasi"],
+  komunitas: ["chat", "komunitas"], ruang: ["chat", "ruang"], post: ["chat", "komunitas"],
+  pesan: ["chat", "pesan", { staff: true }],
+  checkin: ["engage", "checkin"], poin: ["engage", "poin"], pencapaian: ["engage", "pencapaian"],
+  layanan: ["services", "layanan"], privasi: ["settings", "privasi"], akses: ["settings", "akses"],
+  staf: ["staff", "dasbor", { staff: true }], dampingan: ["staff", "dampingan", { staff: true }],
+  admin: ["admin", "admin", { admin: true }],
+  baca: ["read", "baca", { any: true }], info: ["read", "info", { any: true }], riwayat: ["history", "riwayat"]
+};
+
+export const ctx = {
+  user: null, profile: null, cleanup: [],
+  go: (h) => { if (location.hash === h) route(); else location.hash = h; },
+  async refresh() {
+    setUid(ctx.user?.uid || null); ctx.profile = ctx.user ? await getProfile(ctx.user.uid) : null; setContext(ctx.profile); if (ctx.user) await loadLocalKeys(ctx.user.uid).catch(() => {}); startChatWatch(ctx.user ? ctx.profile : null);
+    document.body.classList.toggle("authed", !!(ctx.user && ctx.profile));
+    setRailExtra(ctx.isStaff ? [["#/staf", "Dasbor pendamping"], ...(ctx.isAdmin ? [["#/admin", "Panel admin"]] : [])] : []);
+    return ctx.profile;
+  },
+  get isStaff() { return ["pendamping", "admin"].includes(ctx.profile?.role); },
+  get isAdmin() { return ctx.profile?.role === "admin"; }
+};
+
+let root = $("#app");
+let ready = false;
+
+function homeFor(p) {
+  if (!ctx.user) return localStorage.getItem("t_seen") ? "#/masuk" : "#/sambutan";
+  if (!p) return "#/profil";
+  if (p.role === "admin") return "#/admin";
+  if (p.role === "pendamping") return "#/staf";
+  if (!p.birthDate) return "#/profil";
+  if (!p.hivStatus) return "#/status";
+  return "#/beranda";
+}
+
+let seq = 0;
+async function route() {
+  if (!ready) return;
+  const my = ++seq;
+  ctx.cleanup.forEach((f) => { try { f(); } catch {} }); ctx.cleanup = [];
+  let [seg = "", ...params] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map(decodeURIComponent);
+  if (seg === "staf" && params[0] === "pesan") { seg = "pesan"; params = params.slice(1); } // kotak masuk pendamping
+  let def = R[seg];
+  if (!def) { ctx.go(ctx.user ? homeFor(ctx.profile) : (localStorage.getItem("t_seen") ? "#/masuk" : "#/sambutan")); return; }
+  const [mod, fn, opt = {}] = def;
+  if (!ctx.user && !opt.public && !opt.any) { ctx.go("#/masuk"); return; }
+  if (ctx.user && opt.public) { ctx.go(homeFor(ctx.profile)); return; }
+  if (ctx.user && !ctx.isStaff && !["profil", "status", "privasi", "undangan"].includes(seg)) {
+    const need = homeFor(ctx.profile);
+    if (need === "#/profil" || need === "#/status") { if (location.hash !== need) { ctx.go(need); return; } }
+  }
+  if (opt.staff && !ctx.isStaff) { ctx.go("#/beranda"); return; }
+  if (opt.admin && !ctx.isAdmin) { ctx.go(homeFor(ctx.profile)); return; }
+  // Wadah baru setiap layar, agar pendengar klik layar sebelumnya tidak menumpuk.
+  const fresh = root.cloneNode(false); root.replaceWith(fresh); root = fresh;
+  root.className = ""; root.innerHTML = loading();
+  try {
+    const m = await import(`./screens/${mod}.js`);
+    const s = await m[fn](ctx, params);
+    if (!s || my !== seq) return; // layar lain sudah dibuka selama memuat
+    root.className = s.wide ? "wide" : "";
+    root.innerHTML = s.html;
+    setViewing(null);
+    s.mount?.(root);
+    labelTables(root);
+    applyBadges(root);
+    firstPaint();
+    if (!params.length || s.scrollTop !== false) window.scrollTo(0, 0);
+  } catch (e) {
+    console.error(e); firstPaint();
+    root.innerHTML = page({ title: "Terjadi kendala", back: "#/beranda", body: `<div class="card warn"><p>Halaman tidak bisa dimuat. Periksa koneksi internet, lalu coba lagi.</p><p class="tiny">${String(e.code || e.message || e).slice(0, 160)}</p></div><button class="btn" onclick="location.reload()">Muat ulang</button>` });
+  }
+}
+
+// Tabel menjadi kartu di layar sempit: setiap sel diberi label kolomnya.
+function labelTables(r) {
+  r.querySelectorAll("table.t").forEach((t) => {
+    const heads = [...t.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    if (!heads.length) return;
+    t.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((c, i) => { if (c.tagName === "TD" && heads[i] && !c.dataset.label) c.dataset.label = heads[i]; }));
+  });
+}
+// Layar pembuka ditutup setelah layar pertama siap; lalu tawarkan pemasangan (sekali).
+let painted = false;
+function firstPaint() { if (painted) return; painted = true; window.__appReady?.(); }
+// Pengunjung tautan materi yang dibagikan tidak langsung ditawari pemasangan.
+document.addEventListener("splashdone", () => setTimeout(() => { if (!/^#\/(baca|info)\//.test(location.hash)) showInstallChoice(); }, 250));
+// Laci menu pendamping/admin di layar sempit.
+document.addEventListener("click", (e) => {
+  const st = e.target.closest(".staff"); if (!st) return;
+  if (e.target.closest('[data-act="drawer"]')) { st.classList.toggle("open"); return; }
+  if (e.target.closest(".scrim") || e.target.closest("aside a")) st.classList.remove("open");
+});
+
+function notConfigured() {
+  firstPaint();
+  root.innerHTML = page({ title: "Belum dikonfigurasi", body: `<div class="card warn"><p>Isi <b>js/config.js</b> dengan konfigurasi proyek Firebase Anda, lalu publikasikan ulang. Lihat README.md.</p></div>` });
+}
+
+if (!configured) notConfigured();
+else {
+  onAuthStateChanged(auth, async (u) => {
+    ctx.user = u;
+    try { await ctx.refresh(); } catch (e) { console.warn(e); ctx.profile = null; }
+    if (u) { touch(); startKeyService(ctx).catch(() => {}); } else stopKeyService();
+    ready = true;
+    route();
+  });
+  window.addEventListener("hashchange", route);
+  initGuards(() => !!ctx.user, async () => {
+    const { endSession } = await import("./session.js"); await endSession(); toast("Silakan masuk lagi dengan nama dan PIN."); ctx.go("#/masuk");
+  });
+  if (localStorage.getItem("t_pin_hash")) showLock(async () => { const { endSession } = await import("./session.js"); await endSession(); ctx.go("#/masuk"); });
+}
+
+// Pembaruan otomatis: periksa versi baru saat aplikasi dibuka/kembali aktif dan tiap 30 menit.
+// Bila versi baru mengambil alih, tawarkan muat ulang (tidak memaksa, agar ketikan pengguna tidak hilang).
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+    setInterval(check, 30 * 60e3);
+  }).catch(() => {});
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) { hadController = true; return; } // pemasangan pertama, bukan pembaruan
+    if (document.querySelector(".upd-bar")) return;
+    const bar = document.createElement("div");
+    bar.className = "upd-bar"; bar.setAttribute("role", "status");
+    bar.innerHTML = `<span>Versi baru Temanii sudah siap.</span><button type="button" class="btn sm light">Muat ulang</button>`;
+    bar.querySelector("button").onclick = () => location.reload();
+    document.body.appendChild(bar);
+  });
+}
