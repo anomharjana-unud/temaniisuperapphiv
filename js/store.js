@@ -11,7 +11,7 @@ export const uid = () => auth.currentUser?.uid;
 export const CTX = { companionId: null, profile: null };
 export const setContext = (p) => { CTX.profile = p; CTX.companionId = p?.companionId || null; };
 const cid = () => CTX.companionId || null;
-/** Statistik agregat minimal (hanya admin yang bisa membaca) untuk laporan Dinkes. */
+/** Statistik agregat minimal (hanya admin yang bisa membaca) untuk menu Laporan. */
 export const stat = (data) => uid() && setDoc(doc(db, "stats", uid()), { ...data, updatedAt: Date.now() }, { merge: true }).catch(() => {});
 const U = (u = uid()) => doc(db, "users", u);
 const sub = (name, u = uid()) => collection(db, "users", u, name);
@@ -23,7 +23,7 @@ export const USER_SUBS = ["doses", "meds", "labs", "visits", "symptoms", "screen
 // ---------- profil ----------
 export async function getProfile(u = uid()) { const s = await getDoc(U(u)); return s.exists() ? { id: s.id, ...s.data() } : null; }
 export const saveProfile = (data, u = uid()) => setDoc(U(u), data, { merge: true });
-export const touch = () => { if (!uid()) return; updateDoc(U(), { lastSeen: Date.now() }).catch(() => {});
+export const touch = () => { if (!uid()) return; import("./usage.js").then((m) => m.trackActive()).catch(() => {}); updateDoc(U(), { lastSeen: Date.now() }).catch(() => {});
   const p = CTX.profile || {}; if (p.role === "user") stat({ lastSeen: Date.now(), city: p.city || "", hivStatus: p.hivStatus || "", createdAt: p.createdAt || null, keyPop: p.keyPop || [], pregnant: !!p.pregnancy?.active }); };
 
 // ---------- obat & dosis ----------
@@ -39,7 +39,15 @@ export const setDose = (date, kind, slot, data) => setDoc(doc(db, "users", uid()
 export const removeDose = (date, kind, slot) => deleteDoc(doc(db, "users", uid(), "doses", doseId(date, kind, slot)));
 
 // ---------- catatan kesehatan ----------
-export const addItem = (col, data, u = uid()) => addDoc(sub(col, u), { ...data, at: Date.now(), by: uid() });
+export const addItem = (col, data, u = uid()) => {
+  if (col === "screenings" && u === uid()) countScreening(data);
+  return addDoc(sub(col, u), { ...data, at: Date.now(), by: uid() });
+};
+/** Penghitung skrining bawaan tanpa identitas: hanya "berapa kali diisi" dan "berapa yang perlu tindak lanjut". */
+function countScreening(d) {
+  const flag = { risiko: d.level === "tinggi", tb: d.positive, srq20: d.positive, ims: (d.items || []).some((x) => x !== "risiko"), tes: d.result === "reaktif", qol: false }[d.type]; if (flag === undefined) return;
+  setDoc(doc(db, "instrumentStats", "b-" + d.type), { done: increment(1), ...(flag ? { flag: increment(1) } : {}) }, { merge: true }).catch(() => {});
+}
 export const updateItem = (col, id, data, u = uid()) => updateDoc(doc(db, "users", u, col, id), data);
 export const deleteItem = (col, id, u = uid()) => deleteDoc(doc(db, "users", u, col, id));
 export async function listItems(col, u = uid(), max = 200) { return sortBy(await list(query(sub(col, u), limit(max))), "at"); }
@@ -84,7 +92,15 @@ export async function myRequests(type) { return sortBy(await list(query(collecti
 async function withDefault(col, key) {
   try { const r = await list(collection(db, col)); return r.length ? r : DEFAULTS[key]; } catch { return DEFAULTS[key]; }
 }
-export const listServices = () => withDefault("services", "services");
+/** Direktori dibaca dari paket terbitan (1–3 baca); bila belum diterbitkan, dari koleksi services. */
+export async function listServices() {
+  try { const p = await list(collection(db, "servicePacks")); if (p.length) return p.flatMap((x) => x.items || []).filter((s) => s.active !== false); } catch { /* lanjut ke koleksi */ }
+  return (await withDefault("services", "services")).filter((s) => s.active !== false);
+}
+export const listInstruments = async () => sortBy((await list(collection(db, "instruments")).catch(() => [])).filter((x) => x.active), "order", 1);
+/** Instrumen aktif yang cocok dengan pengguna ini. */
+export const forAudience = (x, p) => !x.audience || x.audience === "semua" || (x.audience === "hiv" ? ["positif", "baru"].includes(p?.hivStatus) : !["positif", "baru"].includes(p?.hivStatus));
+export async function getSetting(id) { try { const s = await getDoc(doc(db, "settings", id)); return s.exists() ? s.data() : {}; } catch { return {}; } }
 export const listContent = async () => sortBy((await withDefault("content", "content")).filter((c) => c.active !== false), "order", 1);
 /** Sorotan beranda yang aktif dan dalam rentang tanggal tayang. */
 export async function listHighlights() {
@@ -145,6 +161,10 @@ export async function deleteAllMyData() {
   for (const d of (await getDocs(msgs(u))).docs) await deleteDoc(d.ref).catch(() => {});
   for (const col of ["claims", "redemptions", "requests", "bookings", "flags"])
     for (const d of (await getDocs(query(collection(db, col), where("uid", "==", u)))).docs) await deleteDoc(d.ref).catch(() => {});
+  for (const d of (await getDocs(query(collection(db, "pushSubs"), where("uid", "==", u))).catch(() => ({ docs: [] }))).docs) await deleteDoc(d.ref).catch(() => {});
+  // masukan, penilaian, dan jawaban studi ikut ditarik
+  await import("./study.js").then(async (m) => m.withdraw(await m.myOwned())).catch(() => {});
+  await deleteDoc(doc(db, "appRatings", u)).catch(() => {}); await deleteDoc(doc(db, "users", u, "private", "research")).catch(() => {});
   await deleteDoc(doc(db, "stats", u)).catch(() => {});
   await deleteDoc(chatMeta(u)).catch(() => {});
   // foto terenkripsi milik sendiri, serta keanggotaan & kunci grup komunitas
@@ -155,6 +175,7 @@ export async function deleteAllMyData() {
 export async function exportMyData() {
   const u = uid(), out = { profile: await getProfile(u) };
   for (const c of USER_SUBS) out[c] = await listItems(c, u, 1000);
+  const r = await getDoc(doc(db, "appRatings", u)).catch(() => null); if (r?.exists()) out.appRating = r.data();
   return out;
 }
 

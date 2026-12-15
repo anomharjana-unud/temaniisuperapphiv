@@ -1,7 +1,8 @@
 // Pengobatan: obat & stok, kepatuhan, catatan lab, baru tahu status, mulai ARV, kembali berobat, mudik & pindah layanan.
 import { APP } from "../config.js";
 import { stat, saveMed, getMed, addItem, listItems, deleteItem, saveProfile, raiseFlag, request, addBooking, listServices, myRequests, myBookings } from "../store.js";
-import { page, esc, onAct, chips, toast, icon, modal, confirmBox, bar } from "../ui.js";
+import { page, esc, onAct, chips, toast, icon, ico, modal, confirmBox, bar } from "../ui.js";
+import { syncReminders } from "../reminders.js";
 import { ymd, addDays, parseYmd, daysBetween, fmtDate, fmtShort, monthName, icsDaily, download, adherence, stockDays, code } from "../util.js";
 import { medState, doseCard, doseHandlers, yesterdayPrompt, stockCard } from "./parts.js";
 
@@ -27,8 +28,7 @@ export async function obat(ctx) {
         await saveMed("arv", { regimen: f.regimen, times: [f.t1, f.t2].filter(Boolean).sort(), pillsPerDose: Number(f.ppd) || 1, stock: Number(f.stock) || 0, startDate: f.startDate || ymd(), nextPickup: f.nextPickup ? fmtDate(f.nextPickup, true) : "", nextPickupDate: f.nextPickup || "", active: true });
         stat({ arvStart: f.startDate || ymd(), hivStatus: "positif" });
         if (ctx.profile.hivStatus !== "positif") { await saveProfile({ hivStatus: "positif" }); await ctx.refresh(); }
-        if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
-        toast("Tersimpan."); ctx.go("#/beranda"); }; }
+        syncReminders(); toast("Tersimpan. Atur bunyi pengingatmu di sini."); ctx.go("#/pengingat"); }; }
     };
   }
   const d = s.stock, pct = Math.min(100, (d / 30) * 100);
@@ -44,21 +44,21 @@ export async function obat(ctx) {
         ${books.map((b) => `<div class="list-row"><span class="badge gray">Janji</span><span class="flex1 small">${esc(b.serviceName)} · ${esc(b.slotLabel)} · kode ${esc(b.code)}</span></div>`).join("")}
         <a class="list-row" href="#/catatan"><span class="badge gray">Lab</span><span class="flex1 small">Cek viral load: lihat jadwal di catatan kesehatan</span>${icon.next}</a></section>
       <section class="card"><b>Pengaturan minum obat</b><span class="small muted">Jam: ${(s.med.times || []).join(", ")} · ${s.med.pillsPerDose || 1} butir · regimen ${esc(s.med.regimen || "-")}</span>
-        <div class="grid2"><button class="btn sm gray" data-act="edit">Ubah jadwal</button><button class="btn sm gray" data-act="ics">Pengingat di kalender</button></div>
-        <span class="tiny muted">Pengingat kalender tetap berbunyi walau aplikasi ditutup. Judulnya netral: “${esc(APP.disguiseName)}”.</span></section>
+        <div class="grid2"><button class="btn sm gray" data-act="edit">Ubah jadwal</button><a class="btn sm gray" href="#/pengingat">${ico("bell")} Atur alarm</a></div>
+        <button class="lnk" data-act="ics" style="align-self:flex-start">Tambahkan juga ke kalender HP</button></section>
       <section class="card"><div class="between"><b>Layanan PDP terdekat</b><span class="tiny muted">Bisa tanpa internet</span></div>
         ${services.slice(0, 3).map((x) => `<div class="list-row"><span class="flex1"><span class="t">${esc(x.name)}</span><br><span class="s">${esc(x.hours || "")}</span></span><a class="small" style="font-weight:700" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.name + " " + (x.address || "") + " " + (x.city || ""))}">Peta ›</a></div>`).join("") || `<span class="small muted">Belum ada data layanan.</span>`}
         <a class="small" href="#/layanan/arv">Lihat semua layanan</a></section>` }),
     mount(r) { onAct(r, {
       ...doseHandlers(() => ctx.go("#/obat")),
       pickup: async () => { const v = await modal(`<form class="stack"><h2>Catat ambil obat</h2><div class="field"><label class="lbl" for="n">Jumlah butir diterima</label><input class="in" id="n" name="n" type="number" min="1" value="30" required></div><div class="field"><label class="lbl" for="nx">Jadwal ambil berikutnya</label><input class="in" id="nx" name="nx" type="date"></div><button class="btn" data-val="__form">Simpan</button></form>`);
-        if (!v) return; await saveMed("arv", { stock: (s.med.stock || 0) + Number(v.n || 0), ...(v.nx ? { nextPickupDate: v.nx, nextPickup: fmtDate(v.nx, true) } : {}) }); await addItem("visits", { type: "ambil_obat", date: ymd(), pills: Number(v.n) }); toast("Stok diperbarui."); ctx.go("#/obat"); },
+        if (!v) return; await saveMed("arv", { stock: (s.med.stock || 0) + Number(v.n || 0), ...(v.nx ? { nextPickupDate: v.nx, nextPickup: fmtDate(v.nx, true) } : {}) }); await addItem("visits", { type: "ambil_obat", date: ymd(), pills: Number(v.n) }); syncReminders(); toast("Stok diperbarui."); ctx.go("#/obat"); },
       recount: async () => { const v = await modal(`<form class="stack"><h2>Hitung ulang pil</h2><div class="field"><label class="lbl" for="n">Sisa butir sebenarnya</label><input class="in" id="n" name="n" type="number" min="0" required></div><button class="btn" data-val="__form">Simpan</button></form>`);
         if (v) { await saveMed("arv", { stock: Number(v.n) }); ctx.go("#/obat"); } },
       "set-pickup": async () => { const v = await modal(`<form class="stack"><h2>Jadwal ambil obat</h2><input class="in" name="nx" type="date" required><button class="btn" data-val="__form">Simpan</button></form>`);
-        if (v?.nx) { await saveMed("arv", { nextPickupDate: v.nx, nextPickup: fmtDate(v.nx, true) }); ctx.go("#/obat"); } },
+        if (v?.nx) { await saveMed("arv", { nextPickupDate: v.nx, nextPickup: fmtDate(v.nx, true) }); syncReminders(); ctx.go("#/obat"); } },
       edit: async () => { const t = s.med.times || ["08:00"]; const v = await modal(`<form class="stack"><h2>Ubah jadwal</h2><div class="grid2"><input class="in" name="t1" type="time" value="${t[0] || "08:00"}" required><input class="in" name="t2" type="time" value="${t[1] || ""}"></div><div class="field"><label class="lbl">Butir per minum</label><input class="in" name="ppd" type="number" min="1" value="${s.med.pillsPerDose || 1}"></div><button class="btn" data-val="__form">Simpan</button></form>`);
-        if (v) { await saveMed("arv", { times: [v.t1, v.t2].filter(Boolean).sort(), pillsPerDose: Number(v.ppd) || 1 }); ctx.go("#/obat"); } },
+        if (v) { await saveMed("arv", { times: [v.t1, v.t2].filter(Boolean).sort(), pillsPerDose: Number(v.ppd) || 1 }); syncReminders(); ctx.go("#/obat"); } },
       ics: () => download("catatan.ics", icsDaily(s.med.times || ["08:00"]), "text/calendar")
     }); }
   };
@@ -130,7 +130,7 @@ export async function baruTahu(ctx) {
     html: page({ title: "Langkah awalmu", back: "#/beranda", body: `
       <section class="card hero"><span class="big">Kamu tidak sendiri${p.displayName ? ", " + esc(p.displayName) : ""}.</span><p>Kaget, takut, atau marah itu wajar. Dengan ARV rutin, kamu tetap bisa hidup panjang, bekerja, dan berkeluarga.</p>
         <div class="grid2"><a class="btn light sm" href="#/chat">Bicara dengan pendamping</a><a class="btn outline-light sm" href="#/dukungan">Tenangkan diri</a></div></section>
-      <section class="card" style="gap:0"><b style="padding-bottom:10px">4 langkah menuju pengobatan</b>${steps.map(([t, s, st], i) => `<div class="row" style="align-items:stretch"><div style="display:flex;flex-direction:column;align-items:center;width:28px;flex:none"><span class="badge ${st === "done" ? "" : "gray"}" style="width:28px;height:28px;justify-content:center;padding:0;${st === "done" ? "background:var(--p);color:#fff" : st === "now" ? "border:2px solid var(--p)" : ""}">${st === "done" ? "✓" : i + 1}</span>${i < 3 ? `<span style="width:2px;flex:1;background:${st === "done" ? "var(--p)" : "var(--line)"};min-height:12px"></span>` : ""}</div><div class="stack" style="gap:2px;padding-bottom:14px"><b style="font-size:14.5px;color:${st === "next" ? "var(--ink2)" : "var(--ink)"}">${t}</b><span class="small muted">${s}</span></div></div>`).join("")}</section>
+      <section class="card" style="gap:0"><b style="padding-bottom:10px">4 langkah menuju pengobatan</b>${steps.map(([t, s, st], i) => `<div class="row" style="align-items:stretch"><div style="display:flex;flex-direction:column;align-items:center;width:28px;flex:none"><span class="badge ${st === "done" ? "" : "gray"}" style="width:28px;height:28px;justify-content:center;padding:0;${st === "done" ? "background:var(--p);color:#fff" : st === "now" ? "border:2px solid var(--p)" : ""}">${st === "done" ? ico("check", 16) : i + 1}</span>${i < 3 ? `<span style="width:2px;flex:1;background:${st === "done" ? "var(--p)" : "var(--line)"};min-height:12px"></span>` : ""}</div><div class="stack" style="gap:2px;padding-bottom:14px"><b style="font-size:14.5px;color:${st === "next" ? "var(--ink2)" : "var(--ink)"}">${t}</b><span class="small muted">${s}</span></div></div>`).join("")}</section>
       ${!ob.confirmed ? `<button class="btn ghost" data-act="confirmed">Hasil sudah dikonfirmasi positif</button><button class="btn gray" data-act="negative">Hasil konfirmasi ternyata negatif</button>` : ""}
       <a class="btn big" href="${med ? "#/beranda" : "#/mulai-arv"}">${med ? "Ke beranda" : "Siapkan kunjungan pertama"}</a>
       <p class="tiny muted" style="text-align:center">ARV bisa dimulai secepatnya, bahkan di hari yang sama, jika kamu siap.</p>` }),
@@ -151,7 +151,7 @@ export async function mulaiArv(ctx) {
       <button class="btn sm" data-act="book">Simpan kunjungan dan kabari pendamping</button></section>
     <section class="card"><b>Yang terjadi saat kunjungan</b><p class="small muted">Konseling, pemeriksaan dan tes lab dasar, lalu kamu menerima obat ARV pertama.</p></section>
     <section class="card"><div class="between"><b>Persiapan</b><span class="badge">${items.filter(([k]) => ob.checks[k]).length}/4</span></div>
-      ${items.map(([k, t, s]) => `<button class="check" role="checkbox" data-act="chk" data-k="${k}" aria-checked="${!!ob.checks[k]}"><span class="box">${ob.checks[k] ? "✓" : ""}</span><span class="stack" style="gap:1px"><span style="font-size:14px;font-weight:600">${t}</span><span class="tiny muted">${s}</span></span></button>`).join("")}</section>
+      ${items.map(([k, t, s]) => `<button class="check" role="checkbox" data-act="chk" data-k="${k}" aria-checked="${!!ob.checks[k]}"><span class="box">${ob.checks[k] ? ico("check", 16) : ""}</span><span class="stack" style="gap:1px"><span style="font-size:14px;font-weight:600">${t}</span><span class="tiny muted">${s}</span></span></button>`).join("")}</section>
     <section class="card"><b>Jam minum obat yang paling cocok</b><div class="grid4">${["07:00", "08:00", "20:00", "21:00"].map((t) => `<button class="opt" style="justify-content:center" data-act="time" data-t="${t}" aria-pressed="${time === t}">${t.replace(":", ".")}</button>`).join("")}</div><span class="tiny muted">Pilih jam yang selalu sama, misalnya setelah sarapan.</span></section>
     <a class="btn big" href="#/obat" data-act="started">Saya sudah menerima ARV</a>` });
   const save = () => saveProfile({ arvOnboarding: ob });
@@ -173,7 +173,7 @@ export async function kembali(ctx) {
     <section class="card"><b>Boleh tahu apa yang terjadi? <span class="muted" style="font-weight:400">(opsional)</span></b><div class="chips">${chips("r", data.map(([v, l]) => [v, l]), pick)}</div>
       ${pick ? `<p class="small" style="background:var(--p-tint);border-radius:12px;padding:10px 12px;color:var(--p-ink)">${data.find((d) => d[0] === pick)[2]}</p>` : ""}</section>
     <section class="card"><b>Langkah kembali</b>
-      <div class="row small"><span class="badge" style="${sent ? "background:var(--p);color:#fff" : ""}">${sent ? "✓" : "1"}</span>Pendamping dikabari dan akan menghubungimu</div>
+      <div class="row small"><span class="badge" style="${sent ? "background:var(--p);color:#fff" : ""}">${sent ? ico("check", 16) : "1"}</span>Pendamping dikabari dan akan menghubungimu</div>
       <div class="row small"><span class="badge gray">2</span>Datang ke layanan, tanpa perlu antre ulang dari awal</div>
       <div class="row small"><span class="badge gray">3</span>Mulai lagi ARV sesuai arahan petugas</div></section>
     ${sent ? `<a class="btn big" href="${pick === "pindah" ? "#/pindah" : pick === "lelah" ? "#/dukungan" : "#/layanan/arv"}">Lanjut</a>` : `<button class="btn big" data-act="send">Kabari pendamping</button>`}

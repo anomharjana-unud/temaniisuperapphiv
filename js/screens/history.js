@@ -1,6 +1,6 @@
 // Riwayat semua skrining & pemantauan: hasil terakhir, tren, jadwal berikutnya, dan motivasi untuk rutin.
-import { listItems } from "../store.js";
-import { page, esc, icon } from "../ui.js";
+import { listItems, listInstruments, forAudience } from "../store.js";
+import { page, esc, icon, ico } from "../ui.js";
 import { lineChart, mountCharts, STATUS } from "../charts.js";
 import { APP } from "../config.js";
 import { FI, CAT } from "../features.js";
@@ -37,11 +37,16 @@ const badge = ([k, l]) => `<span class="stb" style="color:${STATUS[k].c};backgro
 
 export async function riwayat(ctx) {
   const who = await persona(ctx.profile);
-  const [scr, sym, labs] = await Promise.all([listItems("screenings", undefined, 500), listItems("symptoms", undefined, 300), listItems("labs", undefined, 300)]);
+  const [ins, scr, sym, labs] = await Promise.all([listInstruments(), listItems("screenings", undefined, 500), listItems("symptoms", undefined, 300), listItems("labs", undefined, 300)]);
   const src = { screenings: scr, symptoms: sym, labs: labs.filter((l) => l.type === "vl").map((l) => ({ ...l, at: l.date ? new Date(l.date + "T12:00:00").getTime() : l.at })) };
   const now = Date.now();
-  const cards = DEFS.map((d) => {
-    const xs = (d.src ? src[d.src] : scr.filter((x) => x.type === d.type)).slice().sort((a, b) => a.at - b.at);
+  // instrumen buatan admin: yang aktif untuk pengguna ini, ditambah yang pernah diisi
+  const ids = new Set([...ins.filter((x) => forAudience(x, ctx.profile)).map((x) => x.id), ...scr.filter((x) => x.iid).map((x) => x.iid)]), TN = { good: "good", warning: "warning", serious: "serious", critical: "critical", info: "info" };
+  const extra = [...ids].map((id) => { const x = ins.find((i) => i.id === id), h = scr.filter((r) => r.iid === id); return { type: "i:" + id, match: (r) => r.iid === id, name: x?.title || h[0]?.title || "Skrining", href: x ? `#/instrumen/${encodeURIComponent(id)}` : "#/instrumen", fi: "instrumen", cat: "pantau", every: Number(x?.every) || 0, who: x ? [who] : [],
+    res: (r) => [TN[r.band?.tone] || "info", [r.band?.label, r.score != null ? "skor " + r.score : ""].filter(Boolean).join(" · ") || "Sudah diisi"],
+    ...(h.length >= 2 && h.every((r) => r.score != null) ? { chart: (xs) => { const v = xs.map((r) => r.score), lo = Math.min(0, ...v), hi = Math.max(...v, ...xs.map((r) => r.max || 0), 1); return lineChart(xs.map((r) => ({ t: r.at, v: r.score, label: `Skor ${r.score}` })), { min: lo, max: hi, yTicks: [lo, Math.round((lo + hi) / 2), hi] }); }, note: "" } : {}) }; });
+  const cards = [...DEFS, ...extra].map((d) => {
+    const xs = (d.src ? src[d.src] : scr.filter((x) => (d.match ? d.match(x) : x.type === d.type))).slice().sort((a, b) => a.at - b.at);
     const rec = d.who.includes(who);
     if (!xs.length && !rec) return null;
     const last = xs[xs.length - 1];
@@ -83,7 +88,7 @@ export async function riwayat(ctx) {
     html: page({ title: "Riwayat skrining", sub: "Pantau perkembangan kesehatanmu", back: "#/kesehatanku", body: `
       <section class="card hero hist-hero"><div class="ring-w">${ring(pctOk)}<b>${upToDate}/${periodic.length}</b></div>
         <div class="flex1"><span class="label">SKRINING TERKINI</span><span class="big" style="font-size:19px">${motiv}</span>
-        <span class="note">${yearN} skrining & hasil lab dalam 12 bulan${streak >= 2 ? ` · 🔥 ${streak} bulan berturut-turut` : ""}</span></div></section>
+        <span class="note">${yearN} skrining & hasil lab dalam 12 bulan${streak >= 2 ? ` · ${ico("flame", 14)} ${streak} bulan berturut-turut` : ""}</span></div></section>
       ${cards.map(card).join("") || `<div class="card soft"><p class="small muted">Belum ada data.</p></div>`}
       <p class="tiny muted" style="text-align:center">Riwayat ini hanya bisa dilihat olehmu, dan oleh pendamping bila kamu mengizinkan di Privasi.</p>` }),
     mount(r) { mountCharts(r); }

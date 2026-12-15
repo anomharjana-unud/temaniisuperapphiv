@@ -11,6 +11,8 @@ const isIOSSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA
 const isSamsung = /SamsungBrowser/.test(ua);
 const isFirefox = /Firefox|FxiOS/.test(ua);
 const isAndroid = /Android/.test(ua);
+/** Golongan perangkat untuk statistik pemasangan (bukan ID perangkat). */
+export const platformName = () => (isIOS ? "ios" : isAndroid ? "android" : "desktop");
 export const canPrompt = () => !!window.__bip;
 
 const shareIcon = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>`;
@@ -71,4 +73,4 @@ export function showInstallChoice(force = false) {
   });
 }
 
-window.addEventListener("appinstalled", () => { localStorage.setItem(KEY, "installed"); toast("Terpasang. Buka lewat ikon “Catatan” di layar utama."); });
+window.addEventListener("appinstalled", () => { import("./usage.js").then((m) => m.trackInstall()).catch(() => {}); localStorage.setItem(KEY, "installed"); toast("Terpasang. Buka lewat ikon “Catatan” di layar utama."); });

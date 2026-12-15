@@ -3,12 +3,12 @@ import { APP } from "../config.js";
 import { raiseFlag, listContent, listQuiz, setCheckin, getCheckin, request, listMoodCheckins, list as listDocs, collection, db } from "../store.js";
 import { imgTag, hydrateImages, fmtCount } from "../media.js";
 import { toneOf } from "./read.js";
-import { page, esc, nl2br, onAct, toast, icon, modal, $ } from "../ui.js";
+import { page, esc, nl2br, onAct, toast, icon, ico, face, modal, $ } from "../ui.js";
 import { fmtTime, fmtShort, ymd } from "../util.js";
 import { FI, CAT, resetTiles } from "../features.js";
 import { MOOD_COLORS, segBar, lineChart, mountCharts } from "../charts.js";
 
-const MOODS = [["😢", "Berat"], ["😟", "Kurang"], ["😐", "Biasa"], ["🙂", "Baik"], ["😄", "Senang"]];
+const MOODS = ["Berat", "Kurang", "Biasa", "Baik", "Senang"].map((l, i) => [face(i), l]);
 const MOOD_REPLY = ["Terima kasih sudah jujur. Mau bicara dengan konselor sekarang? Kamu tidak harus menanggungnya sendiri.", "Hari yang kurang enak ya. Coba tarik napas pelan 1 menit, atau cerita ke pendampingmu.", "Hari yang biasa juga tidak apa-apa. Jangan lupa istirahat cukup.", "Senang mendengarnya. Pertahankan, ya.", "Hebat! Bagikan semangatmu di komunitas."];
 
 // ---------- riwayat perasaan ----------
@@ -33,7 +33,7 @@ function moodHistory(all, days) {
     const by = Object.fromEntries(cur.map((x) => [x.date, x.mood]));
     const cells = Array.from({ length: days }, (_, i) => { const d = new Date(today.getTime() - (days - 1 - i) * 864e5); const k = dayKey(d), m = by[k];
       const lbl = `${d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" })}: ${m == null ? "tidak dicatat" : MOODS[m][1]}`;
-      return `<button type="button" class="ms-c ${m == null ? "none" : ""}" style="${m == null ? "" : `background:${MOOD_COLORS[m]}`}" data-tipcell="${esc(lbl)}" aria-label="${esc(lbl)}">${days <= 7 && m != null ? MOODS[m][0] : ""}</button>`; }).join("");
+      return `<button type="button" class="ms-c ${m == null ? "none" : ""}" style="${m == null ? "" : `background:${MOOD_COLORS[m]}`}" data-tipcell="${esc(lbl)}" aria-label="${esc(lbl)}">${days <= 7 && m != null ? face(m, 20) : ""}</button>`; }).join("");
     viz = `<div data-tipbox><div class="ms ${days <= 7 ? "wk" : ""}">${cells}</div><span class="tiny muted" data-tipout>Ketuk kotak untuk melihat tanggalnya. Kotak bergaris = tidak dicatat.</span></div>`;
   } else {
     const weeks = {}; cur.forEach((x) => { const d = new Date(x.date + "T00:00:00"); const w = Math.floor((today - d) / (7 * 864e5)); (weeks[w] = weeks[w] || []).push(x.mood); });
@@ -42,9 +42,9 @@ function moodHistory(all, days) {
   }
   const msg = hard >= 50 ? `Separuh hari atau lebih terasa berat. Itu tanda untuk tidak menanggungnya sendirian: <a href="#/chat">cerita ke pendamping</a> atau <a href="#/srq">cek kesehatan jiwa</a>.`
     : good >= 60 ? "Sebagian besar harimu baik. Pertahankan kebiasaan yang membuatmu merasa begini." : "Naik turun itu wajar. Terus catat agar kamu dan pendampingmu bisa melihat polanya.";
-  return `<div class="mh-head"><div><span class="mh-big">${MOODS[top][0]} ${pct(cnt[top])}%</span><span class="small muted">paling sering: <b>${MOODS[top][1]}</b> · ${cur.length} dari ${days} hari tercatat</span></div></div>
+  return `<div class="mh-head"><div><span class="mh-big">${face(top, 26)} ${pct(cnt[top])}%</span><span class="small muted">paling sering: <b>${MOODS[top][1]}</b> · ${cur.length} dari ${days} hari tercatat</span></div></div>
     ${segBar(cnt.map((n, i) => ({ label: MOODS[i][1], n, color: MOOD_COLORS[i] })))}
-    <div class="mh-rows">${[4, 3, 2, 1, 0].map((i) => `<div class="mh-r"><span class="mh-e" aria-hidden="true">${MOODS[i][0]}</span><span class="mh-l">${MOODS[i][1]}</span><span class="mh-b"><i style="width:${pct(cnt[i])}%;background:${MOOD_COLORS[i]}"></i></span><b class="mh-p">${pct(cnt[i])}%</b><span class="tiny muted mh-n">${cnt[i]} hr</span></div>`).join("")}</div>
+    <div class="mh-rows">${[4, 3, 2, 1, 0].map((i) => `<div class="mh-r"><span class="mh-e" aria-hidden="true">${face(i, 18)}</span><span class="mh-l">${MOODS[i][1]}</span><span class="mh-b"><i style="width:${pct(cnt[i])}%;background:${MOOD_COLORS[i]}"></i></span><b class="mh-p">${pct(cnt[i])}%</b><span class="tiny muted mh-n">${cnt[i]} hr</span></div>`).join("")}</div>
     <p class="small" style="margin:0">Hari berat & kurang: <b>${hard}%</b>${cmp ? ` · ${cmp}` : ""}</p>
     ${viz}<p class="small mood-tip">${msg}</p>`;
 }
@@ -91,7 +91,7 @@ export async function edukasi(ctx, [id, val]) {
       ${answered ? `<p style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px"><b>${q.answer === "mitos" ? "Mitos." : "Fakta."}</b> ${esc(q.explain)}</p>` : `<div class="grid2"><button class="btn light" data-act="q" data-v="mitos">Mitos</button><button class="btn outline-light" data-act="q" data-v="fakta">Fakta</button></div>`}</section>` : ""}
     <h2>${id === "kat" ? "Materi" : "Topik untukmu"}</h2>
     <div class="stack" style="gap:10px">${list.map((c) => { const s = st[c.id] || {}; return `<a class="card link ed-item ${toneOf(c)}" href="#/baca/${esc(c.id)}">
-      <span class="ed-th">${c.cover ? imgTag(c.cover, "") : `<span class="ed-ph">${esc((c.cat || "?").slice(0, 1))}</span>`}${c.video ? `<span class="ed-vid" aria-label="Ada video">▶</span>` : ""}</span>
+      <span class="ed-th">${c.cover ? imgTag(c.cover, "") : `<span class="ed-ph">${esc((c.cat || "?").slice(0, 1))}</span>`}${c.video ? `<span class="ed-vid" aria-label="Ada video">${ico("play", 14)}</span>` : ""}</span>
       <span class="flex1" style="min-width:0"><b>${esc(c.title)}</b><span class="small muted ed-sum">${esc(c.summary || c.meta || "")}</span>
       <span class="tiny muted ed-st">${esc(c.cat || "")}${c.meta ? " · " + esc(c.meta) : ""} · ${fmtCount(s.reads || 0)} dibaca · ${fmtCount(s.shares || 0)} dibagikan</span></span></a>`; }).join("") || `<p class="small muted">Belum ada materi di kategori ini. Admin dapat menambahkannya.</p>`}</div>
     ${id !== "kat" ? `<button class="card warn link" data-act="report" style="text-align:left"><b>Mengalami diskriminasi?</b><span class="small">Laporkan dengan aman ke pendamping dan layanan bantuan hukum.</span></button>` : ""}` });

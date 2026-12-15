@@ -3,7 +3,11 @@ import { db, doc, collection, query, where, setDoc, updateDoc, deleteDoc, addDoc
 import { getDoc, deleteField, getCountFromServer } from "../firebase.js";
 import { decryptRoom } from "../chatdata.js";
 import { staffBackground } from "../bg.js";
-import { esc, onAct, toast, modal, confirmBox, $ } from "../ui.js";
+import { esc, onAct, toast, modal, confirmBox, ico, $ } from "../ui.js";
+import { writeBatch } from "../firebase.js";
+import { servicesToXlsx, parseServices, PACK, packSig, TAGS, KINDS } from "../directory.js";
+import { XLSX_MIME } from "../xlsx.js";
+import { uploadAudio, deleteAudio, recordAudio } from "../voice.js";
 import { ago, fmtDate, ymd, download, csv } from "../util.js";
 import { DEFAULTS } from "../defaults.js";
 import { uploadPublicImage, deletePublicImage, hydrateImages, imgTag, linkInfo, fmtCount } from "../media.js";
@@ -14,17 +18,17 @@ const TONE_OPT = "select:|rose|coral|plum|sage|amber|slate";
 const SCHEMA = {
   highlights: { label: "Sorotan beranda (carousel)", title: "title", view: "info", fields: [["title", "Judul"], ["cat", "Label kecil, contoh Info, Tips, Fakta, Penting, Acara"], ["summary", "Ringkasan 1–2 kalimat (tampil di carousel)", "area"],
     ["active", "Tayang", "bool", true], ["order", "Urutan", "number"], ["start", "Mulai tayang (boleh kosong)", "date"], ["end", "Berhenti tayang (boleh kosong)", "date"], ["tone", "Warna latar bila tanpa gambar", TONE_OPT],
-    ["—", "Media", "sep"], ["image", "Gambar", "image"], ["video", "Video: tautan YouTube (diputar di aplikasi) atau Instagram/TikTok/Facebook (kartu tautan)", "video"], ["link", "Tautan media sosial / situs (opsional)", "url"], ["linkLabel", "Teks tautan, contoh Lihat di Instagram"],
+    ["—", "Media", "sep"], ["image", "Gambar", "image"], ["video", "Video: tautan YouTube (diputar di aplikasi) atau Instagram/TikTok/Facebook (kartu tautan)", "video"], ["audio", "Rekaman suara (dibacakan manusia)", "audio"], ["link", "Tautan media sosial / situs (opsional)", "url"], ["linkLabel", "Teks tautan, contoh Lihat di Instagram"],
     ["—", "Isi & ajakan", "sep"], ["body", "Isi lengkap (markdown sederhana)", "area"], ["cta", "Teks tombol, contoh Skrining TB"], ["ctaLink", "Tujuan tombol: #/tb, #/pep, atau https://…"], ["contentId", "ID materi edukasi terkait (opsional)"],
     ["—", "Sumber", "sep"], ["source", "Nama sumber"], ["sourceUrl", "Tautan sumber asli", "url"]] },
   content: { label: "Edukasi", title: "title", view: "baca", fields: [["title", "Judul"], ["cat", "Kategori (Dasar, Pengobatan, Pencegahan, Hak, Keluarga, Psikososial, Rohani, Produktif)"], ["meta", "Keterangan singkat, contoh 3 menit"], ["summary", "Ringkasan (tampil di daftar dan saat dibagikan)", "area"], ["order", "Urutan", "number"], ["active", "Tayang", "bool", true],
-    ["—", "Media", "sep"], ["cover", "Gambar sampul", "image"], ["video", "Video: tautan YouTube (diputar di aplikasi) atau Instagram/TikTok (kartu tautan)", "video"], ["gallery", "Galeri gambar", "gallery"],
+    ["—", "Media", "sep"], ["cover", "Gambar sampul", "image"], ["video", "Video: tautan YouTube (diputar di aplikasi) atau Instagram/TikTok (kartu tautan)", "video"], ["gallery", "Galeri gambar", "gallery"], ["audio", "Rekaman suara (dibacakan manusia)", "audio"],
     ["—", "Isi", "sep"], ["body", "Isi. Markdown sederhana: **tebal**, *miring*, - daftar, ## subjudul, [teks](https://…). Baris kosong = paragraf baru", "area"], ["links", "Tautan terkait, satu per baris: Label | https://… (Instagram, TikTok, YouTube, situs)", "area"],
     ["—", "Sumber", "sep"], ["source", "Nama sumber, contoh Kemenkes RI 2024"], ["sourceUrl", "Tautan sumber asli", "url"]] },
   quiz: { label: "Kuis mitos/fakta", title: "statement", fields: [["statement", "Pernyataan", "area"], ["answer", "Jawaban: mitos atau fakta"], ["explain", "Penjelasan", "area"]] },
   faq: { label: "Asisten (FAQ)", title: "q", fields: [["q", "Pertanyaan"], ["keywords", "Kata kunci, pisahkan koma", "list"], ["a", "Jawaban", "area"], ["source", "Sumber"], ["link", "Tautan di aplikasi, contoh #/obat"]] },
   rooms: { label: "Ruang komunitas", title: "name", fields: [["name", "Nama ruang"], ["desc", "Deskripsi"], ["order", "Urutan", "number"]] },
-  services: { label: "Layanan", title: "name", fields: [["name", "Nama layanan"], ["type", "Jenis (Puskesmas, RS, Klinik, LSM, Hukum, Psikolog)"], ["city", "Kota"], ["address", "Alamat"], ["hours", "Jam buka"], ["phone", "Telepon"], ["lat", "Lintang", "number"], ["lng", "Bujur", "number"], ["friendly", "Ramah populasi kunci", "bool"], ["tags", "Layanan: tes, prep, pep, arv, ims, tb, kia, kondom, hivst, napza, hukum, psikolog", "list"]] },
+  services: { label: "Layanan", title: "name", fields: [["name", "Nama layanan"], ["type", "Jenis", "select:" + ["", ...KINDS].join("|")], ["province", "Provinsi"], ["city", "Kota/Kabupaten"], ["address", "Alamat"], ["hours", "Jam buka"], ["phone", "Telepon"], ["lat", "Lintang, contoh -8.6705", "number"], ["lng", "Bujur, contoh 115.2126", "number"], ["active", "Tampilkan ke pengguna", "bool", true], ["friendly", "Ramah populasi kunci", "bool"], ["tags", "Layanan: " + TAGS.map((t) => t[0]).join(", "), "list"]] },
   rewards: { label: "Hadiah", title: "name", fields: [["name", "Nama hadiah"], ["cost", "Poin", "number"], ["active", "Aktif", "bool", true]] },
   qol: { label: "Kuesioner kualitas hidup", title: "text", fields: [["text", "Pertanyaan", "area"], ["domain", "Domain"], ["order", "Urutan", "number"]] }
 };
@@ -33,12 +37,12 @@ const imgRefs = (col, x) => SCHEMA[col].fields.flatMap(([k, , t]) => (t === "ima
 const prevHtml = (refs, k) => refs.filter(Boolean).map((ref) => `<span class="pv">${imgTag(ref, "")}<button type="button" data-rm="${esc(ref)}" data-k="${k}" aria-label="Hapus gambar">×</button></span>`).join("");
 function formFor(col, item = {}) {
   const f = SCHEMA[col].fields.map(([k, l, t, def]) => {
-    const v = item[k] ?? (item.id ? "" : def ?? "");
+    const v = item[k] ?? (item.id ? (t === "bool" ? def ?? "" : "") : def ?? ""); // data lama tanpa kolom "Tayang" dianggap tayang
     if (t === "sep") return `<div class="fsep">${l}</div>`;
     if (t === "area") return `<label class="small">${l}<textarea class="in" name="${k}" rows="${k === "body" ? 8 : 3}">${esc(v)}</textarea></label>`;
     if (t === "bool") return `<label class="row small"><input type="checkbox" name="${k}" value="1" ${v ? "checked" : ""}> ${l}</label>`;
     if (t === "list") return `<label class="small">${l}<input class="in" name="${k}" value="${esc((v || []).join(", "))}"></label>`;
-    if (t?.startsWith("select:")) return `<label class="small">${l}<select class="in" name="${k}">${t.slice(7).split("|").map((o) => `<option value="${o}" ${o === v ? "selected" : ""}>${o || "otomatis"}</option>`).join("")}</select></label>`;
+    if (t?.startsWith("select:")) return `<label class="small">${l}<select class="in" name="${k}">${t.slice(7).split("|").concat(v && !t.slice(7).split("|").includes(v) ? [v] : []).map((o) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${o || (k === "tone" ? "otomatis" : "Pilih…")}</option>`).join("")}</select></label>`;
     if (t === "image" || t === "gallery") {
       const refs = t === "gallery" ? v || [] : v ? [v] : [];
       return `<div class="up small" data-up="${k}" data-multi="${t === "gallery" ? 1 : ""}"><span>${l}</span><input type="hidden" name="${k}" value="${esc(refs.join("\n"))}">
@@ -46,6 +50,7 @@ function formFor(col, item = {}) {
         <div class="up-row"><label class="btn sm gray" style="cursor:pointer">Unggah gambar<input type="file" accept="image/*" ${t === "gallery" ? "multiple" : ""} hidden data-file="${k}"></label>
         <input class="in" type="url" placeholder="atau tempel tautan gambar https://…" data-url="${k}"></div><span class="admin-hint">Dikompres otomatis (maks. ±650 KB), data lokasi foto dihapus. Pastikan tidak ada wajah atau identitas orang tanpa izin.</span></div>`;
     }
+    if (t === "audio") return `<div class="up small" data-au="${k}"><span>${l}</span><input type="hidden" name="${k}" value="${esc(v)}"><span data-aus>${v ? "Rekaman tersimpan" : "Belum ada rekaman"}</span><div class="up-row"><button type="button" class="btn sm gray" data-aurec>${ico("mic")} Rekam langsung</button><label class="btn sm gray" style="cursor:pointer">${ico("upload")} Unggah audio<input type="file" accept="audio/*" hidden data-aufile></label><button type="button" class="btn sm gray" data-audel ${v ? "" : "hidden"}>Hapus</button></div><span class="admin-hint">MP3 atau M4A, maks. 3 MB (±6 menit pada 64 kbps). Rekaman suara manusia dipakai untuk tombol Dengarkan, menggantikan suara HP. Pastikan pembaca memberi izin.</span></div>`;
     if (t === "video") return `<label class="small">${l}<input class="in" type="url" name="${k}" value="${esc(v)}" placeholder="https://youtu.be/… atau https://www.instagram.com/reel/…"><span class="admin-hint" data-vinfo="${k}"></span></label>`;
     return `<label class="small">${l}<input class="in" name="${k}" ${t === "number" ? 'type="number" step="any"' : t === "date" ? 'type="date"' : t === "url" ? 'type="url" placeholder="https://…"' : ""} value="${esc(v)}"></label>`;
   }).join("");
@@ -80,10 +85,18 @@ function bindUploads() {
     const b = e.target.closest(".modal [data-rm]"); if (!b) return; e.preventDefault();
     const box = b.closest("[data-up]"); setRefs(box, refsOf(box).filter((r) => r !== b.dataset.rm));
   });
+  // Rekaman suara materi
+  const auSet = (box, ref, msg) => { box.querySelector("input[type=hidden]").value = ref; box.querySelector("[data-aus]").textContent = msg; box.querySelector("[data-audel]").hidden = !ref; };
+  const auUp = async (box, blob) => { auSet(box, box.querySelector("input[type=hidden]").value, "Mengunggah…"); try { const ref = await uploadAudio(blob, uid()); auSet(box, ref, "Rekaman siap. Jangan lupa Simpan."); } catch (err) { auSet(box, box.querySelector("input[type=hidden]").value, err.message || "Gagal mengunggah."); } };
+  document.addEventListener("change", (e) => { const i = e.target.closest(".modal [data-aufile]"); if (i?.files[0]) { auUp(i.closest("[data-au]"), i.files[0]); i.value = ""; } });
+  document.addEventListener("click", async (e) => { const box = e.target.closest(".modal [data-au]"); if (!box) return;
+    if (e.target.closest("[data-audel]")) return auSet(box, "", "Rekaman dilepas. Jangan lupa Simpan.");
+    const b = e.target.closest("[data-aurec]"); if (!b) return; if (box._rec) { box._rec.stop(); return; }
+    try { const rec = await recordAudio((sec) => { box.querySelector("[data-aus]").textContent = `Merekam ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; }); box._rec = rec; b.textContent = "Selesai merekam"; const blob = await rec.done; box._rec = null; b.innerHTML = `${ico("mic")} Rekam ulang`; await auUp(box, blob); } catch (err) { box._rec = null; toast(err.message || "Mikrofon tidak bisa dipakai."); } });
   document.addEventListener("input", (e) => {
     const v = e.target.closest(".modal input[name=video]"); if (!v) return;
     const i = linkInfo(v.value); const h = v.parentElement.querySelector("[data-vinfo]");
-    if (h) h.textContent = !v.value.trim() ? "" : !i ? "Tautan tidak dikenali." : i.kind === "yt" ? "✓ YouTube: diputar langsung di aplikasi (mode privasi)." : `✓ ${i.platform}: tampil sebagai kartu yang membuka ${i.platform}.`;
+    if (h) h.textContent = !v.value.trim() ? "" : !i ? "Tautan tidak dikenali." : i.kind === "yt" ? "YouTube: diputar langsung di aplikasi (mode privasi)." : `${i.platform}: tampil sebagai kartu yang membuka ${i.platform}.`;
   });
 }
 function parse(col, v) {
@@ -105,36 +118,69 @@ function parse(col, v) {
 // Isi pratinjau gambar di dialog yang baru terbuka.
 function openPreview() { const t = setTimeout(() => document.querySelectorAll(".modal [data-up]").forEach(hydrateImages), 60); return () => clearTimeout(t); }
 
+/** Terbitkan direktori sebagai paket hemat kuota. Dilewati bila isinya sama dengan terbitan terakhir. */
+export async function publishServices(rows, force = false) {
+  const meta = (await getDoc(doc(db, "servicePacks", "p0")).catch(() => null))?.data?.(), sig = packSig(rows); if (!force && meta?.sig === sig) return false;
+  const packs = []; for (let i = 0; i < Math.max(1, rows.length); i += PACK) packs.push(rows.slice(i, i + PACK).map((x) => JSON.parse(JSON.stringify(x))));
+  const old = (await list(collection(db, "servicePacks"))).map((p) => p.id), b = writeBatch(db); packs.forEach((items, i) => b.set(doc(db, "servicePacks", "p" + i), { items, ...(i === 0 ? { sig, n: rows.length, at: Date.now() } : {}) }));
+  old.filter((id) => Number(id.slice(1)) >= packs.length).forEach((id) => b.delete(doc(db, "servicePacks", id))); await b.commit(); return true;
+}
+async function afterServices(c) { if (c === "services") await publishServices(await list(collection(db, "services"))).catch((e) => { console.warn(e); toast("Data tersimpan, tetapi belum terbit ke pengguna. Buka ulang halaman ini."); }); }
+async function layananAdmin(ctx) {
+  const base = await crud(ctx, ["services"], "a-layanan", "Direktori layanan", "Layanan tampil di menu Cari layanan. Ganti semua data contoh bertanda [ ] dengan layanan nyata yang sudah dikonfirmasi."), rows = base.data.services; let parsed = null;
+  if (rows.length) publishServices(rows).catch(() => {}); const noCo = rows.filter((x) => !Number.isFinite(x.lat) || !Number.isFinite(x.lng)).length;
+  const box = `<section class="card" id="bulk"><b>Unggah banyak layanan lewat Excel</b><ol class="small" style="margin:0;padding-left:18px;line-height:1.6"><li>Unduh templat, lalu isi satu baris untuk satu layanan. Petunjuk ada di lembar kedua.</li><li>Unggah berkasnya di sini. Data diperiksa dulu dan belum disimpan.</li><li>Tinjau hasilnya, lalu simpan.</li></ol>
+      <div class="row" style="flex-wrap:wrap"><button class="btn sm gray" data-act="tpl">${ico("download")} Unduh templat kosong</button>${rows.length ? `<button class="btn sm gray" data-act="exp">${ico("download")} Unduh direktori saat ini (${rows.length})</button>` : ""}<button class="btn sm" data-act="pick">${ico("upload")} Unggah Excel</button><input type="file" id="bf" accept=".xlsx,.csv" hidden></div>${noCo ? `<span class="admin-hint">${noCo} layanan belum punya koordinat, jadi tidak ikut diurutkan berdasarkan jarak.</span>` : ""}<div id="bp" class="stack"></div></section><label class="sr" for="sq">Cari layanan</label><input class="in" id="sq" placeholder="Cari di daftar layanan" style="max-width:360px">`;
+  base.html = base.html.replace("<!--top-->", box); const m = base.mount;
+  const ST = { baru: ["Baru", "good"], ubah: ["Diperbarui", ""], galat: ["Perlu diperbaiki", "danger"] };
+  const prev = () => { const n = (s) => parsed.filter((x) => x.status === s).length, ok = n("baru") + n("ubah"), ord = [...parsed].sort((a, b) => (a.status === "galat" ? 0 : a.warns.length ? 1 : 2) - (b.status === "galat" ? 0 : b.warns.length ? 1 : 2)); return `<div class="row" style="flex-wrap:wrap"><span class="badge good">${n("baru")} baru</span><span class="badge">${n("ubah")} diperbarui</span>${n("galat") ? `<span class="badge danger">${n("galat")} perlu diperbaiki, tidak disimpan</span>` : ""}</div>
+      <div class="tbl-wrap" style="max-height:46vh;overflow:auto"><table class="t"><thead><tr><th scope="col">Baris</th><th scope="col">Layanan</th><th scope="col">Status</th><th scope="col">Catatan</th></tr></thead><tbody>${ord.slice(0, 200).map((x) => `<tr><td data-label="Baris">${x.n}</td><td data-label="Layanan"><b>${esc(x.data.name || "-")}</b><br><span class="tiny muted">${esc(x.data.city)} · ${x.data.tags.length} layanan</span></td><td data-label="Status"><span class="badge ${ST[x.status][1]}">${ST[x.status][0]}</span></td><td data-label="Catatan"><span class="small" style="color:${x.errors.length ? "var(--danger-ink)" : "var(--muted)"}">${esc([...x.errors, ...x.warns].join("; ") || "-")}</span></td></tr>`).join("")}</tbody></table></div>${parsed.length > 200 ? `<span class="tiny muted">Menampilkan 200 dari ${parsed.length} baris; yang bermasalah di atas.</span>` : ""}<div class="row"><button class="btn sm" data-act="bsave" ${ok ? "" : "disabled"}>Simpan ${ok} layanan</button><button class="btn sm gray" data-act="bcancel">Batal</button></div>`; };
+  base.mount = (r) => { m(r); $("#sq", r).oninput = (e) => { const q = e.target.value.toLowerCase(); r.querySelectorAll("tr[data-srv]").forEach((t) => (t.hidden = !t.textContent.toLowerCase().includes(q))); };
+    $("#bf", r).onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; $("#bp", r).innerHTML = `<span class="small muted">Membaca ${esc(f.name)}…</span>`; try { parsed = await parseServices(f, rows); if (!parsed.length) throw new Error("Belum ada baris yang terisi di lembar Layanan."); $("#bp", r).innerHTML = prev(); } catch (x) { console.warn(x); $("#bp", r).innerHTML = `<div class="card danger"><span class="small">${esc(x.message || "Berkas tidak bisa dibaca.")}</span></div>`; } };
+    onAct(r, { tpl: () => download("templat-direktori-layanan.xlsx", servicesToXlsx([]), XLSX_MIME), exp: () => download(`direktori-layanan-${ymd()}.xlsx`, servicesToXlsx(rows), XLSX_MIME), pick: () => $("#bf", r).click(), bcancel: () => { parsed = null; $("#bp", r).innerHTML = ""; },
+      bsave: async (el) => { const ok = parsed.filter((x) => x.status !== "galat"); el.disabled = true; el.textContent = "Menyimpan…"; try { for (let i = 0; i < ok.length; i += 400) { const b = writeBatch(db); for (const x of ok.slice(i, i + 400)) { const ref = x.id ? doc(db, "services", x.id) : doc(collection(db, "services")); x.id = ref.id; b.set(ref, { ...x.data, updatedAt: Date.now() }, { merge: true }); } await b.commit(); }
+          await afterServices("services"); toast(`${ok.length} layanan tersimpan dan sudah tampil untuk pengguna.`, 4000); ctx.refreshRoute(); } catch (x) { console.error(x); toast("Sebagian data gagal disimpan. Coba unggah lagi; data yang sama tidak akan dobel.", 5000); el.disabled = false; el.textContent = "Coba lagi"; } } }); };
+  return base;
+}
+
 async function crud(ctx, cols, active, title, intro = "") {
   const data = {}; for (const c of cols) data[c] = await list(collection(db, c));
   bindUploads();
   const stats = cols.some((c) => SCHEMA[c].view) ? Object.fromEntries((await list(collection(db, "contentStats")).catch(() => [])).map((x) => [x.id, x])) : {};
-  const statOf = (c, x) => { if (!SCHEMA[c].view) return ""; const s = stats[(c === "highlights" ? "s-" : "") + x.id] || {}; return `<br><span class="tiny muted">${fmtCount(s.reads || 0)} dibaca · ${fmtCount(s.shares || 0)} dibagikan${x.video ? " · ▶ video" : ""}${x.cover || x.image ? " · 🖼" : ""}</span>`; };
+  const statOf = (c, x) => { if (!SCHEMA[c].view) return ""; const s = stats[(c === "highlights" ? "s-" : "") + x.id] || {}; return `<br><span class="tiny muted">${fmtCount(s.reads || 0)} dibaca · ${fmtCount(s.shares || 0)} dibagikan${x.video ? " · video" : ""}${x.cover || x.image ? " · gambar" : ""}</span>`; };
   const body = cols.map((c) => `<section class="card"><div class="between" style="flex-wrap:wrap;gap:8px"><b>${SCHEMA[c].label} (${data[c].length})</b><div class="row" style="flex-wrap:wrap">
       ${!data[c].length && DEFAULTS[c]?.length ? `<button class="btn sm gray" data-act="seed" data-col="${c}">Impor contoh bawaan</button>` : ""}${SCHEMA[c].view ? `<button class="btn sm gray" data-act="gc">Bersihkan gambar</button>` : ""}<button class="btn sm" data-act="add" data-col="${c}">Tambah</button></div></div>
       ${!data[c].length ? `<span class="small muted">Belum ada di server. Aplikasi memakai contoh bawaan sampai kamu menambah data.</span>` : ""}
-      <div class="tbl-wrap"><table class="t"><tbody>${sortBy(data[c], "order", 1).map((x) => `<tr><td style="width:70%">${esc(String(x[SCHEMA[c].title] || x.id).slice(0, 120))}${x.active === false ? ` <span class="badge">nonaktif</span>` : ""}${c === "services" && /^\[/.test(x.name || "") ? ` <span class="badge warn">contoh</span>` : ""}${statOf(c, x)}</td>
+      <div class="tbl-wrap"><table class="t"><tbody>${sortBy(data[c], "order", 1).map((x) => `<tr ${c === "services" ? "data-srv" : ""}><td style="width:70%">${esc(String(x[SCHEMA[c].title] || x.id).slice(0, 120))}${x.active === false ? ` <span class="badge">nonaktif</span>` : ""}${c === "services" && /^\[/.test(x.name || "") ? ` <span class="badge warn">contoh</span>` : ""}${statOf(c, x)}</td>
         <td><div class="row">${SCHEMA[c].view ? `<a class="btn sm gray" href="#/${SCHEMA[c].view}/${esc(x.id)}" target="_blank" rel="noopener">Lihat</a>` : ""}<button class="btn sm gray" data-act="edit" data-col="${c}" data-id="${esc(x.id)}">Ubah</button><button class="btn sm gray" data-act="del" data-col="${c}" data-id="${esc(x.id)}">Hapus</button></div></td></tr>`).join("")}</tbody></table></div></section>`).join("");
-  return { wide: true, html: staffShell(ctx, active, title, (intro ? `<p class="small muted">${intro}</p>` : "") + body),
+  return { wide: true, data, html: staffShell(ctx, active, title, (intro ? `<p class="small muted">${intro}</p>` : "") + "<!--top-->" + body),
     mount(r) { onAct(r, { ...staffLogout,
       add: async (el) => { const c = el.dataset.col; const pv = openPreview(); const v = await modal(formFor(c)); pv(); if (!v) return; const d = parse(c, v);
-        if (v.__id) await setDoc(doc(db, c, v.__id), d); else await addDoc(collection(db, c), d); toast("Tersimpan."); ctx.refreshRoute(); },
+        if (v.__id) await setDoc(doc(db, c, v.__id), d); else await addDoc(collection(db, c), d); await afterServices(c); toast("Tersimpan."); ctx.refreshRoute(); },
       edit: async (el) => { const c = el.dataset.col; const it = data[c].find((x) => x.id === el.dataset.id); const pv = openPreview(); const v = await modal(formFor(c, it)); pv(); if (!v) return;
         const d = parse(c, v); await setDoc(doc(db, c, it.id), d);
-        const keep = new Set(imgRefs(c, d)); imgRefs(c, it).filter((r) => !keep.has(r)).forEach(deletePublicImage);
+        const keep = new Set(imgRefs(c, d)); imgRefs(c, it).filter((r) => !keep.has(r)).forEach(deletePublicImage); if (it.audio && it.audio !== d.audio) deleteAudio(it.audio); await afterServices(c);
         toast("Tersimpan."); ctx.refreshRoute(); },
       del: async (el) => { if (!(await confirmBox("Hapus data ini?", "Data yang dihapus tidak bisa dikembalikan.", "Hapus"))) return;
         const c = el.dataset.col, it = data[c].find((x) => x.id === el.dataset.id);
-        await deleteDoc(doc(db, c, el.dataset.id)); imgRefs(c, it).forEach(deletePublicImage); ctx.refreshRoute(); },
+        await deleteDoc(doc(db, c, el.dataset.id)); imgRefs(c, it).forEach(deletePublicImage); if (it.audio) deleteAudio(it.audio); await afterServices(c); ctx.refreshRoute(); },
       gc: async () => { // gambar yang diunggah tapi tidak dipakai (misalnya formulir dibatalkan)
-        const used = new Set(); for (const c of ["content", "highlights"]) for (const x of await list(collection(db, c))) imgRefs(c, x).forEach((r) => used.add(r));
+        const used = new Set(); for (const c of ["content", "highlights"]) for (const x of await list(collection(db, c))) { imgRefs(c, x).forEach((r) => used.add(r)); for (const a of String(x.audio || "").startsWith("pa:") ? x.audio.slice(3).split("|")[0].split(",") : []) used.add("pm:" + a); }
         const all = await list(collection(db, "pubmedia")); const orphan = all.filter((m) => !used.has("pm:" + m.id) && Date.now() - (m.at || 0) > 864e5);
         if (!orphan.length) return toast("Tidak ada gambar yang tak terpakai.");
         if (!(await confirmBox(`Hapus ${orphan.length} gambar tak terpakai?`, "Gambar yang tidak dipakai materi atau sorotan mana pun (lebih dari 1 hari).", "Hapus"))) return;
         for (const m of orphan) await deleteDoc(doc(db, "pubmedia", m.id)); toast("Dibersihkan.");
       },
-      seed: async (el) => { const c = el.dataset.col; for (const x of DEFAULTS[c]) { const { id, ...d } = x; await setDoc(doc(db, c, id), d); } toast("Contoh bawaan diimpor."); ctx.refreshRoute(); }
+      seed: async (el) => { const c = el.dataset.col; for (const x of DEFAULTS[c]) { const { id, ...d } = x; await setDoc(doc(db, c, id), d); } await afterServices(c); toast("Contoh bawaan diimpor."); ctx.refreshRoute(); }
     }); } };
+}
+
+/** Status PrEP LEN berubah cepat, jadi teksnya dikelola admin dan bukan ditulis mati di kode. */
+async function withLen(ctx, base) {
+  const { LEN_STATUS } = await import("./prevention.js"), cur = { ...LEN_STATUS, ...((await getDoc(doc(db, "settings", "len")).catch(() => null))?.data?.() || {}) }, m = base.mount;
+  base.html = base.html.replace("<!--top-->", `<details class="card"><summary><b>Status PrEP LEN (suntik 6 bulanan)</b> <span class="small muted">· diperbarui ${esc(cur.date || "-")}</span></summary><form id="lenf" class="stack" style="padding-top:10px"><label class="small">Label singkat<input class="in" name="label" maxlength="40" value="${esc(cur.label)}"></label><label class="small">Penjelasan ketersediaan<textarea class="in" name="text" rows="4" maxlength="800">${esc(cur.text)}</textarea></label><div class="grid2"><label class="small">Sumber<input class="in" name="source" maxlength="80" value="${esc(cur.source)}"></label><label class="small">Tautan sumber<input class="in" name="url" type="url" value="${esc(cur.url)}"></label></div><button class="btn sm" type="submit">Simpan status</button></form></details>`);
+  base.mount = (r) => { m(r); $("#lenf", r).onsubmit = async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); if (v.url && !/^https:\/\//.test(v.url)) return toast("Tautan harus diawali https://"); try { await setDoc(doc(db, "settings", "len"), { ...v, date: ymd() }); toast("Status PrEP LEN diperbarui."); } catch { toast("Gagal menyimpan."); } }; };
+  return base;
 }
 
 export async function admin(ctx, [tab = "moderasi", ...rest]) {
@@ -143,8 +189,10 @@ export async function admin(ctx, [tab = "moderasi", ...rest]) {
   if (tab === "tarif") return (await import("./adminpremium.js")).tarifAdmin(ctx);
   if (tab === "keuangan") return (await import("./adminpremium.js")).keuanganAdmin(ctx);
   if (tab === "sorotan") return crud(ctx, ["highlights"], "a-sorotan", "Sorotan beranda", "Kartu info & tips yang berputar di beranda pengguna. Bisa berisi gambar, video YouTube, atau tautan Instagram/TikTok. Materi tampil setelah disimpan, jadi telaah dulu bersama tim klinis.");
-  if (tab === "konten") return crud(ctx, ["content", "quiz", "faq", "rooms", "qol"], "a-konten", "Konten", "Materi edukasi bisa dibagikan pengguna lewat tautan publik (terbaca tanpa masuk). Semua konten tampil setelah disimpan. Pastikan sudah ditelaah tim klinis.");
-  if (tab === "layanan") return crud(ctx, ["services"], "a-layanan", "Direktori layanan", "Ganti semua data contoh bertanda [ ] dengan layanan nyata yang sudah dikonfirmasi.");
+  if (tab === "konten") return withLen(ctx, await crud(ctx, ["content", "quiz", "faq", "rooms", "qol"], "a-konten", "Konten", "Materi edukasi bisa dibagikan pengguna lewat tautan publik (terbaca tanpa masuk). Semua konten tampil setelah disimpan. Pastikan sudah ditelaah tim klinis."));
+  if (tab === "layanan") return layananAdmin(ctx);
+  if (tab === "instrumen") return (await import("./builder.js")).instrumenAdmin(ctx, rest[0]);
+  if (tab === "laporan") return (await import("./report.js")).laporan(ctx, rest, communityCounts);
   if (tab === "hadiah") {
     const base = await crud(ctx, ["rewards"], "a-hadiah", "Hadiah dan penukaran");
     const red = sortBy((await list(collection(db, "redemptions"))).filter((x) => x.status === "menunggu"), "at");
@@ -192,48 +240,6 @@ export async function admin(ctx, [tab = "moderasi", ...rest]) {
       } };
   }
 
-  if (tab === "laporan") {
-    const [stats, users, claims, reqs, books, posts0] = await Promise.all([list(collection(db, "stats")), list(collection(db, "users")), list(collection(db, "claims")), list(collection(db, "requests")), list(collection(db, "bookings")), communityCounts()]);
-    const p = location.hash.split("?")[1] || "";
-    const posts = { total: posts0.total, month: () => posts0.byMonth[(new URLSearchParams(p).get("bulan") || ymd().slice(0, 7))] ?? "" }; const month = new URLSearchParams(p).get("bulan") || ymd().slice(0, 7);
-    const inM = (t) => t && (typeof t === "number" ? ymd(new Date(t)) : String(t)).slice(0, 7) === month;
-    const regs = users.filter((u) => u.role === "user");
-    const C = [
-      ["Pengguna terdaftar (kumulatif)", regs.length, regs.filter((u) => inM(u.createdAt)).length],
-      ["Melakukan skrining risiko", stats.filter((s) => s.lastScreeningAt).length, stats.filter((s) => inM(s.lastScreeningAt)).length],
-      ["Melaporkan hasil tes HIV", stats.filter((s) => s.lastTestDate).length, stats.filter((s) => inM(s.lastTestDate)).length],
-      ["  · tes mandiri (HIVST)", stats.filter((s) => s.testMethod === "mandiri").length, stats.filter((s) => s.testMethod === "mandiri" && inM(s.lastTestDate)).length],
-      ["Hasil reaktif dilaporkan", stats.filter((s) => s.everReactive).length, stats.filter((s) => inM(s.reactiveAt)).length],
-      ["Memulai/melanjutkan ARV", stats.filter((s) => s.arvStart).length, stats.filter((s) => inM(s.arvStart)).length],
-      ["Viral load tercatat", stats.filter((s) => s.vlDate).length, stats.filter((s) => inM(s.vlDate)).length],
-      ["  · tersupresi/tidak terdeteksi", stats.filter((s) => s.vlSuppressed).length, stats.filter((s) => s.vlSuppressed && inM(s.vlDate)).length],
-      ["PrEP aktif", stats.filter((s) => s.prepActive).length, stats.filter((s) => s.prepActive && inM(s.prepStart)).length],
-      ["Aktif 30 hari terakhir", stats.filter((s) => s.lastSeen && Date.now() - s.lastSeen < 30 * 864e5).length, ""],
-      ["Klaim Poin Sehat disetujui", claims.filter((c) => c.status === "disetujui").length, claims.filter((c) => c.status === "disetujui" && inM(c.reviewedAt || c.at)).length],
-      ["Permintaan alat tes mandiri", reqs.filter((r) => r.type === "hivst").length, reqs.filter((r) => r.type === "hivst" && inM(r.at)).length],
-      ["Notifikasi pasangan (via petugas)", reqs.filter((r) => r.type === "notif_pasangan").length, reqs.filter((r) => r.type === "notif_pasangan" && inM(r.at)).length],
-      ["Laporan diskriminasi", reqs.filter((r) => r.type === "diskriminasi").length, reqs.filter((r) => r.type === "diskriminasi" && inM(r.at)).length],
-      ["Janji layanan dibuat", books.length, books.filter((b) => inM(b.at)).length],
-      ["Pesan di grup komunitas", posts.total, posts.month(month)]
-    ];
-    const byCity = {}; for (const s of stats) { const c = s.city || "(tidak diisi)"; byCity[c] = (byCity[c] || 0) + 1; }
-    const small = (n) => (typeof n === "number" && n > 0 && n < 5 ? "<5" : n); // sel kecil disamarkan agar tidak bisa mengenali orang
-    const kp = {}; for (const s of stats) for (const k of s.keyPop || []) kp[k] = (kp[k] || 0) + 1;
-    return { wide: true, html: staffShell(ctx, "a-laporan", "Laporan agregat", `
-      <div class="row" style="flex-wrap:wrap"><label class="small">Bulan <input class="in" type="month" id="bm" value="${month}" style="min-height:38px"></label>
-        <button class="btn sm" data-act="csv">Unduh CSV</button><button class="btn sm gray" data-act="print">Cetak</button></div>
-      <p class="small muted">Tanpa identitas. Angka 1–4 ditampilkan sebagai "&lt;5" untuk mencegah pengenalan individu. Angka berasal dari laporan mandiri pengguna dan verifikasi pendamping, bukan pengganti SIHA.</p>
-      <div class="tbl-wrap"><table class="t"><thead><tr><th scope="col" style="width:60%">Indikator</th><th scope="col" style="width:20%">Kumulatif</th><th scope="col" style="width:20%">${month}</th></tr></thead><tbody>
-      ${C.map(([l, a, b]) => `<tr><th scope="row" style="white-space:pre">${esc(l)}</th><td>${small(a)}</td><td>${small(b)}</td></tr>`).join("")}</tbody></table></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px">
-      <section class="card"><b>Sebaran kota</b>${Object.entries(byCity).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="between small"><span>${esc(c)}</span><b>${small(n)}</b></div>`).join("") || `<span class="small muted">Belum ada data.</span>`}</section>
-      <section class="card"><b>Populasi kunci (dari skrining)</b>${Object.entries(kp).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="between small"><span>${esc(c)}</span><b>${small(n)}</b></div>`).join("") || `<span class="small muted">Belum ada data.</span>`}</section></div>`),
-      mount(r) { onAct(r, { ...staffLogout,
-        csv: () => download(`temanii-laporan-${month}.csv`, csv([["Indikator", "Kumulatif", month], ...C.map(([l, a, b]) => [l.trim(), small(a), small(b)]), [], ["Kota", "Jumlah"], ...Object.entries(byCity).map(([c, n]) => [c, small(n)])]), "text/csv"),
-        print: () => window.print() });
-        $("#bm", r).onchange = (e) => ctx.go(`#/admin/laporan?bulan=${e.target.value}`); } };
-  }
-
   // Moderasi (bawaan): laporan pesan grup komunitas. Isi pesan terenkripsi; admin bisa membacanya bila sudah anggota grup.
   const reports = sortBy((await list(query(collection(db, "reports"), where("status", "==", "baru")))), "at");
   const rooms = await listRooms(); const roomName = (id) => rooms.find((x) => x.id === id)?.name || id;
@@ -243,14 +249,14 @@ export async function admin(ctx, [tab = "moderasi", ...rest]) {
     if (!snap?.exists()) return { x, gone: true };
     const d = snap.data(); if (d.type === "deleted") return { x, gone: true };
     const [m] = await decryptRoom(x.roomId, [{ id: snap.id, data: () => d, metadata: {} }]).catch(() => [null]);
-    return { x, d, text: m && !m.locked ? (m.img ? "📷 Foto" + (m.text ? " · " + m.text : "") : m.text) : null };
+    return { x, d, text: m && !m.locked ? (m.img ? "Foto" + (m.text ? " · " + m.text : "") : m.text) : null };
   }));
   return { wide: true, html: staffShell(ctx, "a-moderasi", "Moderasi komunitas", `
     <p class="small muted">Pesan grup dienkripsi end-to-end. Isi yang dilaporkan hanya tampil bila akunmu sudah menjadi anggota grup (otomatis saat membuka dasbor). Hapus pesan yang menghina, membuka identitas, berjualan, atau berisi info kesehatan berbahaya.</p>
     <h2>Laporan baru (${items.length})</h2>
     ${items.map(({ x, d, text, gone }) => `<div class="card soft" style="gap:8px"><div class="between small" style="flex-wrap:wrap"><b>${esc(roomName(x.roomId))}</b><span class="muted">${ago(x.at)}</span></div>
       <span class="small" style="color:var(--danger-ink)">Alasan: ${esc(R[x.reason] || x.reason)} · Pengirim: <b>${esc(x.senderName || "Anggota")}</b></span>
-      ${gone ? `<span class="small muted">Pesan sudah dihapus.</span>` : text != null ? `<p style="background:#fff;border-radius:12px;padding:10px 12px;font-size:14px;white-space:pre-wrap">${esc(text)}</p>` : `<span class="small muted">🔒 Belum bisa dibaca: kunci grup belum diterima akun ini.</span>`}
+      ${gone ? `<span class="small muted">Pesan sudah dihapus.</span>` : text != null ? `<p style="background:#fff;border-radius:12px;padding:10px 12px;font-size:14px;white-space:pre-wrap">${esc(text)}</p>` : `<span class="small muted">Belum bisa dibaca: kunci grup belum diterima akun ini.</span>`}
       <div class="row" style="flex-wrap:wrap">${gone ? "" : `<button class="btn sm danger" data-act="del" data-room="${esc(x.roomId)}" data-msg="${esc(x.msgId)}" data-r="${esc(x.id)}">Hapus pesan</button>`}
         <a class="btn sm gray" href="#/ruang/${esc(x.roomId)}">Buka grup</a><button class="btn sm gray" data-act="keep" data-r="${esc(x.id)}">${gone ? "Tutup laporan" : "Tidak melanggar"}</button></div></div>`).join("") || `<p class="small muted">Tidak ada laporan baru.</p>`}`),
     mount(r) { staffBackground(ctx); onAct(r, { ...staffLogout,

@@ -1,6 +1,6 @@
 // Mitra Temanii: pendaftaran (praktik mandiri / institusi) dan dasbor mitra (online, pesanan, layanan, profil, keuangan).
 import { auth } from "../firebase.js";
-import { page, esc, onAct, toast, modal, confirmBox, icon } from "../ui.js";
+import { page, esc, onAct, toast, modal, confirmBox, icon, ico } from "../ui.js";
 import { db, doc, setDoc, deleteDoc, updateDoc, addDoc, collection, onSnapshot } from "../store.js";
 import { imgTag, hydrateImages, uploadPublicImage } from "../media.js";
 import { beep, notifyNeutral } from "../chatmeta.js";
@@ -97,7 +97,7 @@ export async function mitraDaftar(ctx, [step]) {
       return head + `<form class="stack" data-f="1"><p class="small muted" style="margin:0">Isi sesuai dokumen resmi. Data ini hanya dilihat admin untuk verifikasi.</p>${fieldsOf(pt).map((f) => input(f, data[f[0]] || "")).join("")}
         <div class="grid2"><button type="button" class="btn gray" data-act="back">Kembali</button><button class="btn">Simpan & lanjut</button></div></form>`; }
     if (s === 2) return head + `<div class="stack"><p class="small muted" style="margin:0">Foto dokumen dengan jelas (seluruh sisi terlihat). Foto dikompres lalu <b>dienkripsi</b>; hanya kamu dan admin yang bisa membukanya.</p>
-      ${DOCS(pt.type, pt.kind).map(([k, l, req]) => { const d = pt.docs?.[k]; return `<div class="card doc-row" style="flex-direction:row;align-items:center;gap:12px;padding:12px"><span class="doc-ic ${d ? "ok" : ""}" aria-hidden="true">${d ? "✓" : "📄"}</span>
+      ${DOCS(pt.type, pt.kind).map(([k, l, req]) => { const d = pt.docs?.[k]; return `<div class="card doc-row" style="flex-direction:row;align-items:center;gap:12px;padding:12px"><span class="doc-ic ${d ? "ok" : ""}" aria-hidden="true">${d ? "✓" : ico("doc")}</span>
         <span class="flex1" style="min-width:0"><b class="small">${esc(l)}${req ? ` <span style="color:var(--danger)">*</span>` : ""}</b><br><span class="tiny muted">${d ? `${esc(d.name)} · ${Math.round(d.size / 1024)} KB` : "Belum diunggah"}</span></span>
         <label class="btn sm ${d ? "gray" : ""}" style="cursor:pointer">${d ? "Ganti" : "Unggah"}<input type="file" accept="image/*,application/pdf" hidden data-doc="${k}"></label></div>`; }).join("")}
       <div class="grid2"><button class="btn gray" data-act="back">Kembali</button><button class="btn" data-act="docsnext">Lanjut</button></div></div>`;
@@ -218,7 +218,7 @@ export async function mitra(ctx, [tab = ""]) {
       <span class="small">${esc(o.alias)} · ${P.MODE[o.mode] || ""}${o.schedule ? ` · minta ${esc(o.schedule)}` : ""}</span><span class="small"><span class="ostat s-${o.status}">${P.STATUS_LABEL[o.status]}</span> · ${fmt(o.createdAt)}</span>
       ${o.status === "requested" ? `<span class="small" data-left="${o.deadline}"><b>Sisa ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}</b> untuk menerima. Anda menerima ${P.rp(o.price - Math.round(o.price * st.feePct / 100))} setelah potongan ${st.feePct}%.</span>
         <div class="grid2"><button class="btn gray" data-act="decline" data-id="${o.id}">Tolak</button><button class="btn" data-act="accept" data-id="${o.id}">Terima</button></div>` : ""}
-      ${["paid", "completed", "accepted"].includes(o.status) ? `<a class="btn sm ${o.status === "paid" ? "" : "gray"}" href="#/${o.status === "accepted" ? "pesanan" : "konsultasi"}/${o.id}">${o.status === "paid" ? "💬 Buka chat konsultasi" : o.status === "accepted" ? "Lihat pesanan" : "Riwayat chat"}</a>` : ""}</section>`; };
+      ${["paid", "completed", "accepted"].includes(o.status) ? `<a class="btn sm ${o.status === "paid" ? "" : "gray"}" href="#/${o.status === "accepted" ? "pesanan" : "konsultasi"}/${o.id}">${o.status === "paid" ? "Buka chat konsultasi" : o.status === "accepted" ? "Lihat pesanan" : "Riwayat chat"}</a>` : ""}</section>`; };
   const bal = () => P.balanceOf(orders, payouts);
   const views = {
     "": () => { const req = orders.filter((o) => o.status === "requested" && o.deadline > Date.now()); const act = orders.filter((o) => ["accepted", "paid"].includes(o.status)); const b = bal();

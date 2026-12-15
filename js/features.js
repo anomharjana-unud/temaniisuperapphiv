@@ -55,15 +55,19 @@ FI.mitra = svg('<rect x="4" y="7" width="16" height="12" rx="2.5"/>', '<rect x="
 FI.pesanan = svg('<rect x="5" y="3.5" width="14" height="17" rx="2.5"/>', '<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>');
 FI.tampilan = svg('<circle cx="12" cy="12" r="9"/>', '<circle cx="12" cy="12" r="9"/><path d="M7.5 16l3-8h1l3 8M8.6 13.2h4.8"/><path d="M16 11.5v4.5"/><circle cx="16" cy="9.6" r=".6"/>');
 
+FI.nilai = svg('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.500 2.500 0 0 1 20 5.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-5 4v-4.200a2.500 2.500 0 0 1-1-2.300z"/>', '<path d="M4 5.500A2.500 2.500 0 0 1 6.500 3h11A2.500 2.500 0 0 1 20 5.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-5 4v-4.200a2.500 2.500 0 0 1-1-2.300z"/><path d="M12 5.800l1.200 2.500 2.700.3-2 1.800.6 2.700-2.500-1.300-2.500 1.300.6-2.700-2-1.800 2.700-.3z"/>');
+FI.instrumen = svg('<rect x="4.500" y="3" width="15" height="18" rx="2.500"/>', '<rect x="4.500" y="3" width="15" height="18" rx="2.500"/><circle cx="8.500" cy="8" r="1.200"/><path d="M11.500 8h5"/><circle cx="8.500" cy="12.500" r="1.200"/><path d="M11.500 12.500h5"/><circle cx="8.500" cy="17" r="1.200"/><path d="M11.500 17h3"/>');
+FI.pengingat = svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/>', '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 20.500a2.200 2.200 0 0 0 4 0M12 5V3"/><path d="M3.500 7.500A9 9 0 0 1 6 4.500M20.500 7.500A9 9 0 0 0 18 4.500"/>');
+
 /** [kunci ikon, label, tautan, kategori] */
 export const GROUPS = [
   ["Layanan Premium", "dukung", [["premium", "Konsultasi nakes", "#/premium"], ["pesanan", "Pesananku", "#/pesanan"], ["mitra", "Jadi mitra / dasbor mitra", "#/mitra"]]],
-  ["Tes dan skrining", "tes", [["skrining", "Skrining risiko", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ims", "Cek IMS", "#/ims"], ["ajak", "Ajak tes", "#/ajak-tes"], ["riwayat", "Riwayat skrining", "#/riwayat"]]],
+  ["Tes dan skrining", "tes", [["skrining", "Skrining risiko", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ims", "Cek IMS", "#/ims"], ["ajak", "Ajak tes", "#/ajak-tes"], ["instrumen", "Skrining lainnya", "#/instrumen"], ["riwayat", "Riwayat skrining", "#/riwayat"]]],
   ["Pencegahan", "cegah", [["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["kondom", "Kondom & pelicin", "#/layanan/kondom"], ["napza", "Napza lebih aman", "#/napza"]]],
-  ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["obat", "Obat & stok", "#/obat"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
+  ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["obat", "Obat & stok", "#/obat"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["pengingat", "Pengingat & alarm", "#/pengingat"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
   ["Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan"], ["efek", "Keluhan & efek samping", "#/efek"], ["tb", "Skrining TB", "#/tb"], ["jiwa", "Kesehatan jiwa", "#/srq"], ["kualitas", "Kualitas hidup", "#/kualitas"]]],
   ["Dukungan", "dukung", [["chat", "Chat pendamping", "#/chat"], ["ai", "Tanya AI", "#/asisten"], ["komunitas", "Komunitas", "#/komunitas"], ["konselor", "Konselor & rohani", "#/dukungan"], ["layanan", "Cari layanan", "#/layanan"]]],
-  ["Lainnya", "lain", [["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["privasi", "Privasi & keamanan", "#/privasi"], ["tampilan", "Tampilan & aksesibilitas", "#/tampilan"]]]
+  ["Lainnya", "lain", [["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["nilai", "Nilai Temanii", "#/nilai"], ["privasi", "Privasi & keamanan", "#/privasi"], ["tampilan", "Tampilan & aksesibilitas", "#/tampilan"]]]
 ];
 
 let n = 0;

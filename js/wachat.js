@@ -93,7 +93,7 @@ const fmt = (t, q) => {
   if (q) { const re = new RegExp(`(${esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"); s = s.replace(/(^|>)([^<]+)(?=<|$)/g, (m, a, b) => a + b.replace(re, "<mark>$1</mark>")); }
   return s;
 };
-export const snippet = (m) => m.type === "deleted" ? "Pesan dihapus" : m.img ? "📷 Foto" + (m.text ? " · " + m.text : "") : m.audio ? `🎤 Pesan suara (${dur(m.audio.dur)})` : m.doc ? `📄 ${m.doc.name}` : String(m.text || "").slice(0, 120);
+export const snippet = (m) => m.type === "deleted" ? "Pesan dihapus" : m.img ? "Foto" + (m.text ? " · " + m.text : "") : m.audio ? `Pesan suara (${dur(m.audio.dur)})` : m.doc ? `Dokumen: ${m.doc.name}` : String(m.text || "").slice(0, 120);
 const waveOf = (id) => { let h = 7; const out = []; for (let i = 0; i < 28; i++) { h = (h * 31 + id.charCodeAt(i % id.length) + i) % 97; out.push(20 + (h % 80)); } return out; };
 
 /**
@@ -148,13 +148,13 @@ export function mountChat(opt) {
   }
   function bubble(m) {
     const meta = `<span class="mt">${m.starred ? `<span class="st">${I.starS}</span>` : ""}${m.edited && m.type !== "deleted" ? `<span class="ed">diedit</span>` : ""}${hhmm(m.at)}${tick(m)}</span>`;
-    if (m.type === "deleted") return `<div class="bub"><span class="del">🚫 ${m.delBy === "mod" ? "Pesan ini dihapus moderator" : m.mine ? "Kamu menghapus pesan ini" : "Pesan ini telah dihapus"}</span>${meta}</div>`;
+    if (m.type === "deleted") return `<div class="bub"><span class="del">${m.delBy === "mod" ? "Pesan ini dihapus moderator" : m.mine ? "Kamu menghapus pesan ini" : "Pesan ini telah dihapus"}</span>${meta}</div>`;
     if (m.locked) return `<div class="bub"><span class="del">${LOCK} Pesan terenkripsi tidak bisa dibuka di perangkat ini</span>${meta}</div>`;
     const nm = opt.group && !m.mine && m.first ? `<span class="nm" style="--nc:${colorFor(m.senderName)}">${esc(m.senderName)}${m.staff ? `<span class="tagstaf">Pendamping</span>` : ""}</span>` : "";
     const rMine = m.reply && (m.reply.sid ? m.reply.sid === opt.meId : m.reply.mine);
     const q = m.reply ? `<span class="q" data-q="${esc(m.reply.id)}" style="--qc:${colorFor(m.reply.name)}"><b>${esc(rMine ? "Kamu" : m.reply.name)}</b>${esc(m.reply.text)}</span>` : "";
     const fw = m.fwd ? `<span class="fw">${I.fwdS} Diteruskan</span>` : "";
-    const pl = m.priority ? `<span class="pl">⚠ Butuh bantuan sekarang</span>` : "";
+    const pl = m.priority ? `<span class="pl">Butuh bantuan sekarang</span>` : "";
     return `<div class="bub ${m.priority ? "prio" : ""}">${!isDesktop() ? "" : `<button class="chev" type="button" data-chev="${esc(m.id)}" aria-label="Opsi pesan">${I.chev}</button>`}${nm}${pl}${fw}${q}${media(m)}${m.text ? `<span class="tx">${fmt(m.text, state.q)}</span>` : ""}${meta}</div>`;
   }
   function reax(m) {

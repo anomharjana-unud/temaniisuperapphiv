@@ -2,10 +2,10 @@
 import { getMed, listDoses, setDose, removeDose, changeStock, raiseFlag, setCheckin } from "../store.js";
 import { esc, chips, toast, modal, icon } from "../ui.js";
 import { ymd, addDays, doseStatus, fmtTime, stockDays, missedInARow, adherence } from "../util.js";
-import { scheduleToday } from "../reminders.js";
+import { syncReminders } from "../reminders.js";
 import { APP } from "../config.js";
 
-export const KIND_LABEL = { arv: "ARV", prep: "PrEP", pep: "PEP" };
+export const KIND_LABEL = { arv: "ARV", prep: "PrEP", pep: "PEP", preplen: "PrEP LEN" };
 
 export async function medState(kind) {
   const [med, doses] = await Promise.all([getMed(kind), listDoses(60)]);
@@ -19,11 +19,7 @@ export async function medState(kind) {
   return { kind, med, doses: mine, slots, pendingYesterday, adh7: adherence(mine, med, 7), adh30: adherence(mine, med, 30), stock: stockDays(med), missedRow: missedInARow(mine, med) };
 }
 
-export function syncReminders(states) {
-  const sched = [];
-  for (const s of states) if (s?.med && s.med.active !== false) for (const sl of s.slots) sched.push({ time: sl.time, done: !!sl.dose, text: "Waktunya catatan harian" });
-  scheduleToday(sched);
-}
+export { syncReminders };
 
 export function doseCard(s, { hero = true } = {}) {
   if (!s.med) return "";
@@ -57,7 +53,8 @@ export function stockCard(s) {
 }
 
 /** Pasang handler tombol dosis. after() dipanggil setelah data berubah. */
-export function doseHandlers(after) {
+export function doseHandlers(done) {
+  const after = () => { syncReminders(); done?.(); }; // pengingat susulan hari ini dihentikan setelah dosis dicatat
   const take = async (el, status) => {
     const kind = el.dataset.kind, slot = Number(el.dataset.slot), date = status === "susulan" ? ymd(addDays(new Date(), -1)) : ymd();
     const now = Date.now();

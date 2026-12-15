@@ -1,10 +1,13 @@
 // Beranda terpadu (isi menyesuaikan status), Kesehatanku, dan Semua fitur.
 import { APP } from "../config.js";
-import { getCheckin, listItems, latestScreening, listHighlights } from "../store.js";
+import { getCheckin, listItems, latestScreening, listHighlights, listInstruments, forAudience, getMed } from "../store.js";
+import { rateInvite, rateHandlers } from "./feedback.js";
+import { lenState } from "./prevention.js";
+import { dueOf } from "./instrument.js";
 import { imgTag, hydrateImages } from "../media.js";
 import { toneOf } from "./read.js";
 import { unread } from "../chatmeta.js";
-import { page, esc, onAct, icon, quickExitBtn } from "../ui.js";
+import { page, esc, onAct, icon, ico, quickExitBtn } from "../ui.js";
 import { fmtDate, fmtShort, daysBetween, addDays, ymd, parseYmd } from "../util.js";
 import { ftile, resetTiles, GROUPS, CAT, FI } from "../features.js";
 import { isStandalone, showInstallChoice } from "../install.js";
@@ -24,10 +27,11 @@ export async function beranda(ctx) {
   const [arv, prep, ck, labs, msg] = await Promise.all([
     (who === "arv" || who === "hamil") ? medState("arv") : null,
     who === "cegah" ? medState("prep") : null,
-    getCheckin(), listItems("labs"), null
+    getCheckin(), listItems("labs"), who === "cegah" ? getMed("preplen").catch(() => null) : null
   ]);
+  const len = lenState(msg);
   const hl = await listHighlights().catch(() => []);
-  syncReminders([arv, prep]);
+  syncReminders();
   const ckDone = [ck.med, ck.mood != null, ck.quiz].filter(Boolean).length;
   const vl = labs.find((l) => l.type === "vl");
   let body = "";
@@ -46,8 +50,9 @@ export async function beranda(ctx) {
     body += last
       ? `<a class="card hero link" href="#/tes"><span class="label">TETAP NEGATIF</span><span class="big">${left > 0 ? `Tes ulang dalam ${left} hari` : "Waktunya tes ulang"}</span><span class="note">${fmtDate(ymd(next), true)} · HIV dan IMS · tes terakhir ${fmtShort(last)}</span></a>`
       : `<a class="card hero link" href="#/skrining"><span class="label">LANGKAH PERTAMA</span><span class="big">Cek risikomu, lalu tes HIV</span><span class="note">Skrining singkat, rahasia</span></a>`;
-    if (prep?.med) body += doseCard(prep, { hero: false }) + yesterdayPrompt(prep);
-    else body += `<a class="card link" href="#/prep" style="flex-direction:row;align-items:center"><span class="flex1"><b>PrEP: obat pencegah HIV</b><br><span class="small muted">Cari tahu apakah cocok untukmu</span></span>${icon.next}</a>`;
+    if (len) body += `<a class="card link ${len.phase === "lewat" ? "danger" : len.phase === "jadwal" ? "warn" : ""}" href="#/prep/len" style="flex-direction:row;align-items:center"><span class="fi-s">${ico("calendar", 22)}</span><span class="flex1"><b>${len.phase === "aman" ? `Suntikan PrEP ${len.left} hari lagi` : len.phase === "jadwal" ? "Waktunya suntik PrEP" : "Jadwal suntik PrEP terlewat"}</b><br><span class="small">${len.phase === "lewat" ? "Hubungi layanan secepatnya dan pakai kondom" : `Jadwal ${fmtDate(ymd(len.due))}`}</span></span>${icon.next}</a>`;
+    if (prep?.med && (prep.med.active !== false || !len)) body += doseCard(prep, { hero: false }) + yesterdayPrompt(prep);
+    else if (!len) body += `<a class="card link" href="#/prep" style="flex-direction:row;align-items:center"><span class="flex1"><b>PrEP: obat pencegah HIV</b><br><span class="small muted">Pil harian, pil 2-1-1, atau suntik 6 bulanan</span></span>${icon.next}</a>`;
     body += `<div class="grid2"><a class="card link" href="#/ims" style="padding:12px;gap:2px"><b>Cek gejala IMS</b><span class="tiny muted">Rahasia, 1 menit</span></a>
       <a class="card danger link" href="#/pep" style="padding:12px;gap:2px"><b>PEP darurat</b><span class="tiny">Terpapar? Maks. 72 jam</span></a></div>`;
   } else {
@@ -55,7 +60,7 @@ export async function beranda(ctx) {
   }
   const nUnread = unread();
   if (p.companionId && nUnread) body += `<a class="card link soft" href="#/chat" style="flex-direction:row;align-items:center"><span class="flex1"><b>${nUnread} pesan baru dari ${esc(p.companionName || "pendamping")}</b><br><span class="small muted">Terenkripsi end-to-end · ketuk untuk membaca</span></span>${icon.next}</a>`;
-  body += carousel(hl) + tiles();
+  body += carousel(hl) + tiles() + (ctx.isStaff ? "" : rateInvite(p));
 
   return {
     html: page({
@@ -63,7 +68,7 @@ export async function beranda(ctx) {
       actions: `<a class="btn sm ghost" href="#/checkin" style="min-height:44px">Check-in ${ckDone}/3</a><a class="icon-btn" href="#/privasi" aria-label="Privasi dan keamanan">${icon.lock}</a>${quickExitBtn()}`,
       body
     }),
-    mount(r) { onAct(r, doseHandlers(() => ctx.go("#/beranda"))); mountCarousel(ctx, r); }
+    mount(r) { onAct(r, { ...doseHandlers(() => ctx.go("#/beranda")), ...rateHandlers(ctx) }); mountCarousel(ctx, r); }
   };
 }
 
@@ -74,7 +79,7 @@ function carousel(list) {
     <div class="between"><h2 style="margin:0">Info & tips terbaru</h2><a class="small" href="#/edukasi" style="font-weight:600">Semua materi ›</a></div>
     <div class="hl-track" tabindex="0">${list.map((x, i) => `<a class="hl-s ${toneOf(x)} ${x.image ? "has-img" : ""}" href="#/info/${esc(x.id)}" aria-roledescription="slide" aria-label="${i + 1} dari ${list.length}: ${esc(x.title)}">
       ${x.image ? `<span class="hl-img">${imgTag(x.image, "")}</span>` : `<span class="hl-art" aria-hidden="true"></span>`}
-      <span class="hl-tx"><span class="hl-cat">${esc(x.cat || "Info")}${x.video && !/video/i.test(x.cat || "") ? ` · <span aria-label="video">▶ Video</span>` : ""}</span><b>${esc(x.title)}</b>${x.summary ? `<span class="hl-sum">${esc(x.summary)}</span>` : ""}</span></a>`).join("")}</div>
+      <span class="hl-tx"><span class="hl-cat">${esc(x.cat || "Info")}${x.video && !/video/i.test(x.cat || "") ? ` · <span>${ico("play", 12)} Video</span>` : ""}</span><b>${esc(x.title)}</b>${x.summary ? `<span class="hl-sum">${esc(x.summary)}</span>` : ""}</span></a>`).join("")}</div>
     ${list.length > 1 ? `<div class="hl-dots" role="tablist">${list.map((x, i) => `<button type="button" role="tab" aria-label="Slide ${i + 1}" aria-selected="${i === 0}" data-dot="${i}"></button>`).join("")}</div>` : ""}</section>`;
 }
 function mountCarousel(ctx, r) {
@@ -96,12 +101,14 @@ function mountCarousel(ctx, r) {
 
 export async function kesehatanku(ctx) {
   const p = ctx.profile, who = await persona(p);
-  const [arv, tb, srq, qol, labs] = await Promise.all([who === "arv" || who === "hamil" ? medState("arv") : null, latestScreening("tb"), latestScreening("srq20"), latestScreening("qol"), listItems("labs")]);
+  const [ins, scr, arv, tb, srq, qol, labs] = await Promise.all([listInstruments(), listItems("screenings", undefined, 500), who === "arv" || who === "hamil" ? medState("arv") : null, latestScreening("tb"), latestScreening("srq20"), latestScreening("qol"), listItems("labs")]);
   const attention = [];
   if (arv?.stock != null && arv.stock <= APP.clinical.stockWarnDays) attention.push(["#/obat", `Obat tinggal ${arv.stock} hari`, "Lihat"]);
   if (p.hivStatus === "positif" && (!tb || daysBetween(new Date(tb.at), new Date()) > 30)) attention.push(["#/tb", "Skrining TB bulan ini belum diisi", "Isi"]);
   if (!srq || daysBetween(new Date(srq.at), new Date()) > 90) attention.push(["#/srq", "Skrining kesehatan jiwa 3 bulanan", "Isi"]);
   if (!qol || daysBetween(new Date(qol.at), new Date()) > 180) attention.push(["#/kualitas", "Kuesioner kualitas hidup 6 bulanan", "Isi"]);
+  const mine = ins.filter((x) => forAudience(x, p)).map((x) => { const last = scr.find((s) => s.iid === x.id), due = dueOf(x, last); return { x, last, late: !last || (due && due < new Date()) }; });
+  mine.filter((m) => m.last && m.late).slice(0, 3).forEach((m) => attention.push([`#/instrumen/${encodeURIComponent(m.x.id)}`, `Waktunya isi lagi: ${esc(m.x.title)}`, "Isi"]));
   const vl = labs.find((l) => l.type === "vl");
   const since = (x) => (x ? `${daysBetween(new Date(x.at), new Date())} hari lalu` : "Belum pernah");
   resetTiles();
@@ -110,8 +117,9 @@ export async function kesehatanku(ctx) {
     html: page({ title: "Kesehatanku", sub: "Semua catatan dan pemantauan kesehatanmu", nav: "kesehatanku", body: `
       ${attention.length ? `<section class="card warn" style="gap:8px"><b style="font-size:13px;letter-spacing:.02em">PERLU PERHATIAN</b>${attention.map(([h, tx, cta]) => `<a class="list-row" href="${h}"><span class="dot" style="background:var(--amber)"></span><span class="flex1 small">${tx}</span><b class="small" style="color:var(--p)">${cta} ›</b></a>`).join("")}</section>` : ""}
       <a class="ftile wide ${CAT.pantau}" style="--i:0" href="#/riwayat"><span class="fi">${FI.riwayat}</span><span class="txt"><span class="fl">Riwayat & grafik skrining</span><span class="fs">Lihat perkembanganmu dan jadwal skrining berikutnya</span></span></a>
-      ${sec("Pengobatan dan pencegahan", "obat", [["obat", "Obat & stok", "#/obat", arv?.stock != null ? `${arv.stock} hari lagi` : ""], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["hamil", "Kehamilan", "#/hamil"], ["napza", "Napza lebih aman", "#/napza"]])}
+      ${sec("Pengobatan dan pencegahan", "obat", [["obat", "Obat & stok", "#/obat", arv?.stock != null ? `${arv.stock} hari lagi` : ""], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["pengingat", "Alarm", "#/pengingat"], ["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["hamil", "Kehamilan", "#/hamil"], ["napza", "Napza lebih aman", "#/napza"]])}
       ${sec("Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan", vl ? (vl.undetectable ? "VL tak terdeteksi" : "VL " + esc(vl.value)) : ""], ["efek", "Keluhan & efek samping", "#/efek"], ["tb", "Skrining TB", "#/tb", since(tb)], ["ims", "Cek IMS", "#/ims"], ["jiwa", "Kesehatan jiwa", "#/srq", since(srq)], ["kualitas", "Kualitas hidup", "#/kualitas", since(qol)]])}
+      ${mine.length ? `<section class="fsec ${CAT.pantau}"><h2>Skrining lainnya</h2><div class="stack">${mine.map((m) => `<a class="ftile wide" href="#/instrumen/${encodeURIComponent(m.x.id)}"><span class="fi">${FI.instrumen}</span><span class="txt"><span class="fl">${esc(m.x.title)}</span><span class="fs">${m.last ? since(m.last) : "Belum pernah"}</span></span></a>`).join("")}</div></section>` : ""}
       ${sec("Perjalanan pengobatan", "tes", [["baru", "Baru tahu status", "#/baru-tahu"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"]])}` })
   };
 }

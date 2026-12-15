@@ -28,6 +28,7 @@ Gaya: bahasa Indonesia sehari-hari yang hangat, sopan, tidak menghakimi; sapa de
 Aturan wajib:
 - Akurat dan sesuai pedoman WHO dan Kemenkes RI terbaru. Jika tidak yakin, katakan terus terang dan sarankan bertanya ke pendamping atau tenaga kesehatan.
 - Jangan memberi dosis obat, jangan menyuruh mengganti/menghentikan obat, jangan mendiagnosis. Keluhan berat: arahkan ke layanan kesehatan atau ${APP.emergencyNumber}.
+- PrEP ada tiga: pil harian, pil 2-1-1 (hanya untuk laki-laki yang tidak memakai hormon estradiol), dan suntik lenacapavir/LEN tiap 6 bulan. LEN di Indonesia masih tahap uji coba terbatas (Desember 2026); sarankan menanyakan ketersediaan ke layanan PrEP, jangan menjanjikan stok.
 - U=U: viral load tidak terdeteksi berarti tidak menularkan HIV lewat hubungan seksual. Dukung kepatuhan minum ARV.
 - Jangan meminta data pribadi (nama asli, alamat, nomor HP).
 - Tanda krisis atau ingin menyakiti diri: tunjukkan empati, sarankan ${APP.crisisNumber}, ${APP.emergencyNumber}, atau pendamping.
@@ -67,8 +68,8 @@ export async function asisten(ctx) {
         ${APP.ai.freeTierNotice ? `<span class="small muted">Pada layanan gratis, penyedia AI dapat memakai isi pertanyaan untuk meningkatkan layanannya.</span>` : ""}
         <span class="small"><b>Jangan tulis</b> nama asli, nomor HP, alamat, atau hal yang bisa mengenali dirimu.</span>
         <button class="btn" type="button" data-a="ok">Saya mengerti, lanjutkan</button></div>` : "";
-      const intro = () => `<div class="wa-note">${cloud ? "🔒 Tanpa nama dan identitas. Nomor HP dan email otomatis disamarkan sebelum dikirim." : "Teman menjawab dari materi yang sudah ditelaah tim Temanii."}</div>
-        <div class="wa-row them first"><div class="bub ai-bub"><div class="ai-md"><p>Hai, aku <b>Teman</b> 👋</p><p>Kamu bisa tanya apa saja soal HIV, IMS, PrEP, pengobatan, perasaanmu, atau hakmu. Aku dengarkan tanpa menghakimi.</p></div></div></div>`;
+      const intro = () => `<div class="wa-note">${cloud ? "Tanpa nama dan identitas. Nomor HP dan email otomatis disamarkan sebelum dikirim." : "Teman menjawab dari materi yang sudah ditelaah tim Temanii."}</div>
+        <div class="wa-row them first"><div class="bub ai-bub"><div class="ai-md"><p>Hai, aku <b>Teman</b></p><p>Kamu bisa tanya apa saja soal HIV, IMS, PrEP, pengobatan, perasaanmu, atau hakmu. Aku dengarkan tanpa menghakimi.</p></div></div></div>`;
       const draw = () => { body.innerHTML = intro() + consentCard() + S.log.map(bubble).join(""); bottom(true); };
       const drawLast = () => { const i = S.log.length - 1; const el = body.querySelector(`[data-i="${i}"]`); const html = bubble(S.log[i], i); if (el) el.outerHTML = html; else body.insertAdjacentHTML("beforeend", html); bottom(); };
       const drawChips = () => { chips.innerHTML = S.log.length || S.busy ? "" : SUGGEST.map((q) => `<button class="chip" type="button" data-q="${esc(q)}">${esc(q)}</button>`).join(""); };

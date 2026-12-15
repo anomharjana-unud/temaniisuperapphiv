@@ -10,7 +10,11 @@ import { showInstallChoice } from "./install.js";
 import { setUid } from "./chatdata.js";
 import { loadLocalKeys } from "./crypto.js";
 import { startKeyService, stopKeyService } from "./bg.js";
-import { initGuards, showLock, forgetPin } from "./lock.js";
+import { initGuards, showLock } from "./lock.js";
+import { syncReminders, catchUp, stopReminders } from "./reminders.js";
+import { unlockAudio } from "./alarm.js";
+import { stopSpeak } from "./a11y.js";
+import { trackVisit, trackActive } from "./usage.js";
 
 document.title = APP.disguiseName;
 
@@ -34,6 +38,7 @@ const R = {
   admin: ["admin", "admin", { admin: true }],
   premium: ["premium", "premium"], nakes: ["premium", "nakes"], pesanan: ["premium", "pesanan"], konsultasi: ["premium", "konsultasi"],
   mitra: ["partner", "mitra"], "mitra-daftar": ["partner", "mitraDaftar", { any: true }],
+  nilai: ["feedback", "nilai"], instrumen: ["instrument", "instrumen"], pengingat: ["alarm", "pengingat"],
   baca: ["read", "baca", { any: true }], info: ["read", "info", { any: true }], riwayat: ["history", "riwayat"]
 };
 
@@ -72,7 +77,7 @@ function homeFor(p) {
 let seq = 0;
 async function route() {
   if (!ready) return;
-  const my = ++seq; closeTour(); document.querySelector(".help-sheet")?.remove();
+  const my = ++seq; closeTour(); stopSpeak(); document.querySelector(".help-sheet")?.remove();
   ctx.cleanup.forEach((f) => { try { f(); } catch {} }); ctx.cleanup = [];
   let [seg = "", ...params] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map(decodeURIComponent);
   if (seg === "staf" && params[0] === "pesan") { seg = "pesan"; params = params.slice(1); } // kotak masuk pendamping
@@ -83,7 +88,7 @@ async function route() {
   if (ctx.user && opt.public) { ctx.go(homeFor(ctx.profile)); return; }
   const partnerMode = !!(ctx.partner || localStorage.getItem("t_intent") === "mitra") && !ctx.profile?.birthDate;
   if (ctx.user && !ctx.isStaff && !["profil", "status", "privasi", "undangan"].includes(seg)
-    && !(partnerMode && ["mitra", "mitra-daftar", "konsultasi", "pesanan", "tampilan", "nakes", "premium", "baca", "info"].includes(seg))) {
+    && !(partnerMode && ["mitra", "mitra-daftar", "konsultasi", "pesanan", "tampilan", "nakes", "premium", "baca", "info", "pengingat", "nilai"].includes(seg))) {
     const need = homeFor(ctx.profile);
     if (need === "#/profil" || need === "#/status") { if (location.hash !== need) { ctx.go(need); return; } }
   }
@@ -155,11 +160,14 @@ else {
   onAuthStateChanged(auth, async (u) => {
     ctx.user = u;
     try { await ctx.refresh(); } catch (e) { console.warn(e); ctx.profile = null; }
-    if (u) { touch(); startKeyService(ctx).catch(() => {}); } else stopKeyService();
+    trackVisit(!!u);
+    if (u) { touch(); startKeyService(ctx).catch(() => {}); if (ctx.profile && !ctx.isStaff) syncReminders(); } else { stopKeyService(); stopReminders(); }
     ready = true;
     route();
   });
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", route); unlockAudio();
+  document.addEventListener("visibilitychange", () => { if (document.hidden || !ready) return; trackVisit(!!ctx.user); if (ctx.user) trackActive(); catchUp(); });
+  navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.type === "push-alarm") catchUp(); });
   initGuards(() => !!ctx.user, async () => {
     const { endSession } = await import("./session.js"); await endSession(); toast("Silakan masuk lagi dengan nama dan PIN."); ctx.go("#/masuk");
   });

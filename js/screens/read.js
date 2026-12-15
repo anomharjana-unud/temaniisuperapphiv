@@ -4,6 +4,7 @@ import { listContent, listHighlights } from "../store.js";
 import { page, esc, onAct, toast, icon, logoSvg } from "../ui.js";
 import { md } from "../md.js";
 import { imgTag, hydrateImages, videoBlock, mountVideos, linkCard, parseLinks, countRead, countShare, getStats, fmtCount, publicLink, shareLink } from "../media.js";
+import { listenBtn, toggleListen, stopListen } from "../voice.js";
 
 const TONES = { rose: "c-rose", coral: "c-coral", plum: "c-plum", sage: "c-sage", amber: "c-amber", slate: "c-slate" };
 export const toneOf = (x) => TONES[x.tone] || ["c-rose", "c-plum", "c-sage", "c-coral", "c-amber", "c-slate"][[...String(x.id || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % 6];
@@ -33,6 +34,7 @@ async function reader(ctx, kind, id) {
       <span class="rd-stat" data-stats><span>${I.eye}<b data-reads>–</b> dibaca</span><span>${I.share}<b data-shares>–</b> dibagikan</span></span></div>
     <h1 class="rd-title">${esc(x.title)}</h1>
     ${x.summary ? `<p class="rd-lead">${esc(x.summary)}</p>` : ""}
+    ${x.body || x.audio ? listenBtn(x) : ""}
     ${x.video ? videoBlock(x.video, x.videoPoster || "") : ""}
     ${x.body ? `<div class="rd-body ai-md">${md(x.body)}</div>` : ""}
     ${gallery.length ? `<div class="rd-gal">${gallery.map((g, i) => `<button type="button" class="rd-g" data-act="zoom" data-i="${i}">${imgTag(g, "Gambar " + (i + 1))}</button>`).join("")}</div>` : ""}
@@ -54,8 +56,8 @@ async function reader(ctx, kind, id) {
       const show = () => { r.querySelector("[data-reads]").textContent = fmtCount(st.reads); r.querySelector("[data-shares]").textContent = fmtCount(st.shares); };
       show();
       countRead(key).then(() => getStats(key)).then((s) => { Object.assign(st, s); show(); });
-      const url = publicLink(path);
-      onAct(r, {
+      const url = publicLink(path); ctx.cleanup.push(stopListen);
+      onAct(r, { listen: (el) => toggleListen(el, x, [x.title + ".", x.summary, [...r.querySelectorAll(".rd-body p,.rd-body li,.rd-body .h")].map((e) => e.textContent).join("\n")].filter(Boolean).join("\n")),
         share: async () => {
           const ok = await shareLink({ title: x.title, text: x.summary || "", url });
           if (ok) { st.shares++; show(); countShare(key); if (ok === "copied") toast("Tautan disalin. Tempel di chat atau media sosial."); }

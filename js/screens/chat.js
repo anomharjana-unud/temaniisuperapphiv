@@ -122,7 +122,7 @@ export async function userChat(ctx) {
       let conv;
       const chat = mountChat({
         root: holder, meId: uid(), myName: p.displayName || p.alias || "Saya", head: { title: name, sub, back: "#/dukungan", onHead: info }, notes: [NOTE_1],
-        menu: [{ label: "⚠ Butuh bantuan sekarang", act: "help", danger: true }, { label: "Info pendamping", act: "info" }, ...("Notification" in window && Notification.permission === "default" ? [{ label: "Beri tahu saya jika ada balasan", act: "notif" }] : [])],
+        menu: [{ label: "Butuh bantuan sekarang", act: "help", danger: true }, { label: "Info pendamping", act: "info" }, ...("Notification" in window && Notification.permission === "default" ? [{ label: "Beri tahu saya jika ada balasan", act: "notif" }] : [])],
         onMenu: (a) => (a === "help" ? help() : a === "info" ? info() : a === "notif" ? Notification.requestPermission().then((v) => toast(v === "granted" ? "Notifikasi aktif. Isi pesan tidak ditampilkan." : "Notifikasi tidak diizinkan.")) : null),
         ...late(() => conv)
       });
@@ -287,7 +287,7 @@ async function openRoom(ctx, r, rm, myName) {
   };
   if (rk) start();
   else {
-    chat.setBlocked(`🔑 Menunggu kunci grup… Kunci dibagikan otomatis oleh anggota atau moderator yang sedang online. Biasanya tidak lama.`);
+    chat.setBlocked(`Menunggu kunci grup… Kunci dibagikan otomatis oleh anggota atau moderator yang sedang online. Biasanya tidak lama.`);
     const un = CD.watchMyRoomKey(rid, async (has) => { if (!has) return; forgetRoomKey(rid); rk = await roomKey(rid).catch(() => null); if (rk) { un(); chat.setBlocked(null); start(); } });
     ctx.cleanup.push(un);
   }

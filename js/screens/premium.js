@@ -1,7 +1,7 @@
 // Layanan Premium untuk pasien: cari nakes, profil & ulasan, pesan, lacak pesanan (dialihkan otomatis bila
 // tidak direspons), bayar lewat Mayar, chat konsultasi terenkripsi, dan beri rating. Juga layar chat konsultasi untuk nakes.
 import { auth, EmailAuthProvider, reauthenticateWithCredential, db, doc, onSnapshot, setDoc } from "../firebase.js";
-import { page, esc, onAct, toast, modal, confirmBox, icon, railHtml } from "../ui.js";
+import { page, esc, onAct, toast, modal, confirmBox, icon, railHtml, ico } from "../ui.js";
 import { ensureKeys, peerHasKey, clearPeerCache } from "../crypto.js";
 import { mountChat, avatar, LOCK } from "../wachat.js";
 import * as CD from "../chatdata.js";
@@ -34,12 +34,12 @@ export async function premium(ctx) {
       <section class="pr-svc stack" style="gap:8px"><div class="between"><b>Pilih layanan</b><span class="tiny muted">geser →</span></div><div class="pr-svcs" role="group" aria-label="Daftar layanan">${cats.map((x) => `<button type="button" class="pr-sv ${cid === x.id ? "on" : ""}" data-act="cat" data-id="${esc(x.id)}" aria-pressed="${cid === x.id}">
         <b>${esc(x.name)}</b><span class="tiny muted">${P.MODE[x.mode]} · ${x.duration} menit · mulai ${P.rp(x.price)}</span>${offered.has(x.id) ? "" : `<span class="tiny muted">Belum ada nakes</span>`}</button>`).join("")}</div></section>
       ${c ? `<section class="card pr-quick"><div><b>${esc(c.name)}</b><p class="small muted" style="margin:4px 0 0">${esc(c.desc || "")}</p></div>
-        <button class="btn" data-act="quick" ${ps.some(P.isOnline) ? "" : "disabled"}>⚡ Konsultasi cepat: cari nakes online</button></section>` : ""}
+        <button class="btn" data-act="quick" ${ps.some(P.isOnline) ? "" : "disabled"}>${ico("bolt")} Konsultasi cepat: cari nakes online</button></section>` : ""}
       <div class="between"><b>${ps.length} nakes ${online ? "online" : ""}</b><label class="row small" style="gap:8px"><input type="checkbox" data-act="online" ${online ? "checked" : ""}> Hanya yang online</label></div>
       <div class="pr-list stack" style="gap:10px">${ps.map((p) => { const svcs = p.services.filter((s) => (!cid || s.catalogId === cid)); const min = Math.min(...svcs.map((s) => s.price));
         return `<a class="card link pv-card ${P.isOnline(p) ? "" : "off"}" href="#/nakes/${esc(p.id)}">${pic(p)}<span class="flex1" style="min-width:0"><b>${esc(p.name)}</b>
           <span class="small muted">${esc(P.KIND[p.kind] || p.kindLabel || "")}${p.city ? " · " + esc(p.city) : ""}</span>
-          <span class="row small" style="gap:10px;flex-wrap:wrap">${stars(p.rt.avg, p.rt.n)}${dot(p)}${p.verified ? `<span class="vbadge">✓ Terverifikasi</span>` : ""}</span>
+          <span class="row small" style="gap:10px;flex-wrap:wrap">${stars(p.rt.avg, p.rt.n)}${dot(p)}${p.verified ? `<span class="vbadge">${ico("check", 13)} Terverifikasi</span>` : ""}</span>
           <span class="small"><b>${P.rp(min)}</b> <span class="muted">· ${svcs.length} layanan</span></span></span>${icon.next}</a>`; }).join("") ||
         `<div class="card soft"><b>${online ? "Belum ada nakes yang online untuk pilihan ini." : "Belum ada nakes untuk pilihan ini."}</b><span class="small muted">Coba lagi beberapa saat lagi, atau matikan "Hanya yang online" untuk melihat semua nakes.</span></div>`}</div>
       <a class="card link" href="#/mitra-daftar" style="flex-direction:row;align-items:center;padding:14px"><span class="flex1"><b>Kamu tenaga kesehatan, klinik, atau komunitas?</b><br><span class="small muted">Daftar sebagai mitra Temanii</span></span>${icon.next}</a>` });
@@ -88,7 +88,7 @@ export async function nakes(ctx, [id]) {
     <section class="card pv-head">${pic(p, "lg")}<div class="stack" style="gap:6px;min-width:0"><b style="font-size:19px">${esc(p.name)}</b>
       <span class="small muted">${esc(P.KIND[p.kind] || "")}${p.instName ? " · " + esc(p.instName) : ""}${p.city ? " · " + esc(p.city) : ""}</span>
       <span class="row small" style="gap:10px;flex-wrap:wrap">${stars(rt.avg, rt.n)}${dot(p)}</span></div></section>
-    ${p.licenses?.length ? `<section class="card" style="gap:6px"><b>Verifikasi</b>${p.licenses.map((l) => `<span class="small"><span class="vbadge">✓</span> ${esc(l)}</span>`).join("")}<span class="tiny muted">Dokumen diperiksa admin Temanii saat pendaftaran.</span></section>` : ""}
+    ${p.licenses?.length ? `<section class="card" style="gap:6px"><b>Verifikasi</b>${p.licenses.map((l) => `<span class="small"><span class="vbadge">${ico("check", 13)}</span> ${esc(l)}</span>`).join("")}<span class="tiny muted">Dokumen diperiksa admin Temanii saat pendaftaran.</span></section>` : ""}
     ${p.bio ? `<section class="card" style="gap:6px"><b>Tentang</b><p class="small" style="margin:0;white-space:pre-line">${esc(p.bio)}</p>${p.years ? `<span class="small muted">Pengalaman ${esc(p.years)} tahun</span>` : ""}${p.langs ? `<span class="small muted">Bahasa: ${esc(p.langs)}</span>` : ""}${p.schedule ? `<span class="small muted">Jadwal: ${esc(p.schedule)}</span>` : ""}</section>` : ""}
     <h2>Layanan</h2>
     ${svcs.map((s) => `<section class="card pv-svc"><div class="between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><b>${esc(s.name)}</b><br><span class="small muted">${P.MODE[s.mode]} · ${s.duration || 30} menit</span></div><b class="nowrap">${P.rp(s.price)}</b></div>
@@ -120,17 +120,17 @@ export async function pesanan(ctx, [id]) {
       <section class="card" style="gap:12px"><ol class="ostep">${STEPS.map(([k, l], i) => `<li class="${ended ? "" : i < idx || o.status === "completed" ? "done" : i === idx ? "now" : ""}"><span>${i + 1}</span>${l}</li>`).join("")}</ol>
         <div class="between"><b>${P.STATUS_LABEL[o.status] || o.status}</b><b>${P.rp(o.price)}</b></div>
         ${prov ? `<a class="pv-mini" href="#/nakes/${esc(prov.id)}">${pic(prov)}<span style="min-width:0"><b>${esc(prov.name)}</b><br><span class="small muted">${esc(P.KIND[prov.kind] || "")} · ${P.isOnline(prov) ? "online" : "offline"}</span></span></a>` : ""}
-        ${o.schedule ? `<span class="small">🗓 Waktu yang diminta: <b>${esc(o.schedule)}</b></span>` : ""}${o.visitAt ? `<span class="small">✅ Dikonfirmasi nakes: <b>${esc(o.visitAt)}</b></span>` : ""}${o.provNote ? `<span class="small">💬 ${esc(o.provNote)}</span>` : ""}</section>
+        ${o.schedule ? `<span class="small">${ico("calendar", 15)} Waktu yang diminta: <b>${esc(o.schedule)}</b></span>` : ""}${o.visitAt ? `<span class="small">${ico("check", 15)} Dikonfirmasi nakes: <b>${esc(o.visitAt)}</b></span>` : ""}${o.provNote ? `<span class="small">${ico("chatS", 15)} ${esc(o.provNote)}</span>` : ""}</section>
       ${o.status === "requested" ? `<section class="card soft" style="gap:8px"><b>Menunggu ${esc(prov?.name || "nakes")} menerima…</b>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${st.respondSec}" aria-valuenow="${left}"><i style="width:${(left / st.respondSec) * 100}%"></i></div>
         <span class="small muted">${left > 0 ? `Sisa ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}. Jika tidak direspons, kami alihkan otomatis ke nakes lain yang online.` : "Mengalihkan ke nakes lain…"}</span>
         ${(o.tried || []).length > 1 ? `<span class="tiny muted">Sudah dialihkan ${o.tried.length - 1} kali.</span>` : ""}</section>` : ""}
-      ${o.status === "accepted" && mine ? `<section class="card" style="gap:10px"><b>Nakes menerima pesananmu 🎉</b><span class="small">Selesaikan pembayaran untuk membuka konsultasi.</span>
+      ${o.status === "accepted" && mine ? `<section class="card" style="gap:10px"><b>Nakes menerima pesananmu</b><span class="small">Selesaikan pembayaran untuk membuka konsultasi.</span>
         ${P.payConfigured() ? `<button class="btn big" data-act="pay" ${busy ? "disabled" : ""}>Bayar ${P.rp(o.price)}</button>
           <button class="btn gray sm" data-act="check" ${busy ? "disabled" : ""}>Saya sudah bayar, cek status</button>
           <span class="tiny muted">Pembayaran diproses Mayar (QRIS, virtual account, e-wallet). Nama layanan tidak tercantum di tagihan.</span>` : `<div class="card warn small">Pembayaran belum diaktifkan admin.</div>`}</section>` : ""}
       ${o.status === "accepted" && !mine ? `<section class="card soft"><b>Menunggu pasien membayar.</b><span class="small muted">Chat terbuka setelah pembayaran terkonfirmasi.</span></section>` : ""}
-      ${["paid", "completed"].includes(o.status) ? `<a class="btn big" href="#/konsultasi/${esc(o.id)}">💬 ${o.status === "paid" ? "Buka chat konsultasi" : "Lihat riwayat chat"}</a>` : ""}
+      ${["paid", "completed"].includes(o.status) ? `<a class="btn big" href="#/konsultasi/${esc(o.id)}">${ico("chatS")} ${o.status === "paid" ? "Buka chat konsultasi" : "Lihat riwayat chat"}</a>` : ""}
       ${o.status === "paid" && o.mode === "visit" && prov?.address ? `<section class="card" style="gap:4px"><b>Lokasi praktik</b><span class="small">${esc(prov.address)}</span></section>` : ""}
       ${o.status === "paid" ? `<button class="btn gray" data-act="done">Konsultasi sudah selesai</button>` : ""}
       ${o.status === "completed" && mine && !o.rated ? `<section class="card" style="gap:10px"><b>Bagaimana konsultasinya?</b>

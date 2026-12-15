@@ -1,6 +1,6 @@
 // Bantuan per halaman: tombol "?" di kepala halaman membuka tips, tur terpandu, baca layar, dan aksesibilitas cepat.
 // Tur singkat juga tampil otomatis saat sebuah halaman dibuka pertama kali (bisa dimatikan).
-import { esc } from "./ui.js";
+import { esc, icon, ico } from "./ui.js";
 import { getA11y, setA11y, SCALES, speak, stopSpeak, isSpeaking, canSpeak, pageText } from "./a11y.js";
 
 export const helpBtn = (cls = "") => `<button type="button" class="icon-btn help-btn ${cls}" data-help aria-label="Bantuan, tur, dan aksesibilitas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.3 9.4a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.3-2.7 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.2" fill="currentColor"/></svg></button>`;
@@ -14,7 +14,7 @@ export const GUIDES = {
   sambutan: { title: "Selamat datang", tips: ["Kamu bisa memakai nama samaran. Tidak perlu nama asli.", "Buat PIN 6 angka yang mudah kamu ingat tapi sulit ditebak orang lain.", "Tenaga kesehatan, klinik, atau komunitas bisa mendaftar sebagai mitra dari halaman ini."] },
   masuk: { title: "Masuk", tips: ["Masukkan nama pengguna dan PIN 6 angka yang kamu buat saat mendaftar.", "Lupa PIN? Hubungi pendampingmu untuk dibantu."] },
   beranda: { title: "Beranda", tips: ["Kartu paling atas berisi hal terpenting hari ini, misalnya pengingat minum obat.", "Geser kartu \"Info & tips terbaru\" untuk membaca kabar kesehatan dari tim Temanii.", "Ketuk ikon fitur untuk membuka layanan yang paling sering dipakai."],
-    steps: [{ title: "Selamat datang di Temanii 👋", text: "Tur singkat ini menunjukkan bagian-bagian penting. Kamu bisa melewatinya kapan saja." },
+    steps: [{ title: "Selamat datang di Temanii", text: "Tur singkat ini menunjukkan bagian-bagian penting. Kamu bisa melewatinya kapan saja." },
       { sel: "main .card.hero, main .card", title: "Hal penting hari ini", text: "Pengingat obat, jadwal, atau langkah berikutnya untukmu tampil di sini." },
       { sel: ".hl", title: "Info & tips terbaru", text: "Geser untuk melihat kabar dan tips kesehatan. Ketuk kartu untuk membaca lengkap." },
       { sel: "main .fgrid, main .grid4", title: "Fitur cepat", text: "Ketuk ikon untuk membuka fitur. Semua fitur lain ada di menu \"Semua\"." }, NAV, HELP] },
@@ -24,7 +24,7 @@ export const GUIDES = {
     steps: [{ sel: ".searchbox", title: "Cari fitur", text: "Ketik nama fitur, misalnya \"PrEP\" atau \"TB\"." }, { sel: "main .fgrid", title: "Daftar fitur", text: "Ketuk ikon untuk membukanya." }, HELP] },
   dukungan: { title: "Dukungan", tips: ["Pilih emoji yang paling sesuai perasaanmu hari ini. Cukup sekali sehari.", "Lihat \"Riwayat perasaanmu\" untuk persentase perasaan 7 hari, 30 hari, sampai setahun.", "Merasa berat? Chat pendamping atau hubungi nomor bantuan yang tersedia."],
     steps: [{ sel: ".moods", title: "Bagaimana perasaanmu?", text: "Ketuk satu emoji setiap hari. Catatan ini hanya untukmu." }, { sel: "#mh", title: "Riwayat perasaan", text: "Pilih periode untuk melihat persentase tiap perasaan dan perubahannya." }, HELP] },
-  chat: { title: "Chat pendamping", tips: ["Tekan lama sebuah pesan untuk membalas, menyalin, membintangi, meneruskan, atau menghapus.", "Hapus untuk semua orang bisa dilakukan sampai 48 jam; edit pesan sampai 15 menit.", "Ketuk 📎 untuk mengirim foto atau PDF. Tahan 🎤 untuk pesan suara.", "Semua pesan terenkripsi end-to-end."],
+  chat: { title: "Chat pendamping", tips: ["Tekan lama sebuah pesan untuk membalas, menyalin, membintangi, meneruskan, atau menghapus.", "Hapus untuk semua orang bisa dilakukan sampai 48 jam; edit pesan sampai 15 menit.", "Ketuk ikon klip untuk mengirim foto atau PDF. Tahan ikon mikrofon untuk pesan suara.", "Semua pesan terenkripsi end-to-end."],
     steps: [{ sel: ".wa-foot", title: "Tulis pesan", text: "Ketik pesan, lampirkan foto/PDF, atau rekam pesan suara." }, { sel: ".wa-body", title: "Tekan lama pesan", text: "Tekan lama pesan untuk membalas, menghapus, membintangi, atau meneruskan." }, { sel: ".wa-h [data-w=menu], .wa-h", title: "Menu chat", text: "Cari pesan, lihat pesan berbintang, atau bersihkan chat." }] },
   komunitas: { title: "Komunitas", tips: ["Pilih ruang yang sesuai minatmu. Kamu memakai nama komunitas, bukan nama asli.", "Jaga sesama: jangan membagikan identitas atau foto orang lain.", "Pesan yang melanggar aturan bisa dilaporkan dengan menekan lama pesannya."] },
   ruang: { title: "Ruang komunitas", tips: ["Tekan lama pesan untuk membalas, memberi reaksi, atau melaporkan.", "Pesan tersemat dari moderator tampil di bagian atas.", "Ketuk nama ruang di atas untuk melihat anggota dan aturan."] },
@@ -35,10 +35,10 @@ export const GUIDES = {
   catatan: { title: "Hasil lab", tips: ["Catat hasil viral load dan CD4 setiap kali kamu menerimanya.", "Viral load tidak terdeteksi berarti pengobatanmu berhasil dan HIV tidak menular lewat hubungan seksual."] },
   skrining: { title: "Cek risiko", tips: ["Jawab dengan jujur. Jawabanmu rahasia dan tidak dibagikan tanpa izin.", "Hasilnya otomatis tersimpan di Riwayat skrining."] },
   tes: { title: "Tes HIV", tips: ["Pilih cara tes yang nyaman: di layanan kesehatan atau tes mandiri.", "Catat hasil tesmu agar jadwal tes berikutnya diingatkan."] },
-  prep: { title: "PrEP", tips: ["PrEP adalah obat pencegah HIV bagi orang yang HIV-negatif.", "Tes HIV ulang setiap 3 bulan selama memakai PrEP."] },
+  prep: { title: "PrEP", tips: ["PrEP adalah obat pencegah HIV bagi orang yang HIV-negatif.", "Ada tiga pilihan: pil harian, pil 2-1-1, dan suntik 6 bulanan (LEN) yang masih tahap uji coba.", "Tes HIV ulang setiap 3 bulan selama memakai pil PrEP, dan sebelum setiap suntikan LEN."] },
   pep: { title: "PEP", tips: ["PEP harus dimulai maksimal 72 jam setelah terpapar. Makin cepat makin baik.", "Datangi IGD atau puskesmas terdekat sekarang juga."] },
   ims: { title: "Cek IMS", tips: ["Centang gejala yang kamu alami, lalu simpan ke riwayat skrining.", "Gejala IMS bisa hilang sendiri tapi infeksinya tetap ada. Periksakan diri."] },
-  layanan: { title: "Layanan terdekat", tips: ["Ketik nama kota atau layanan di kotak cari.", "Geser deretan pilihan untuk menyaring jenis layanan, misalnya ARV atau tes HIV.", "Ketuk layanan untuk melihat alamat, jam buka, dan nomor telepon."],
+  layanan: { title: "Layanan terdekat", tips: ["Izinkan lokasi (GPS) bila ingin layanan diurutkan dari yang terdekat. Ini opsional, dan lokasimu tidak disimpan.", "Ketik nama kota atau layanan di kotak cari.", "Geser deretan pilihan untuk menyaring jenis layanan, misalnya ARV atau tes HIV.", "Ketuk layanan untuk melihat alamat, jam buka, dan nomor telepon."],
     steps: [{ sel: ".searchbox, main input", title: "Cari layanan", text: "Ketik kota atau nama layanan." }, { sel: "main .chips", title: "Saring layanan", text: "Geser ke samping untuk melihat semua pilihan." }, HELP] },
   edukasi: { title: "Edukasi", tips: ["Pilih kategori untuk menyaring materi.", "Buka materi untuk membaca, menonton video, dan membagikannya.", "Tautan yang kamu bagikan bisa dibuka teman tanpa perlu mendaftar."],
     steps: [{ sel: "main .chips", title: "Kategori", text: "Pilih topik yang ingin kamu pelajari." }, { sel: ".ed-item", title: "Materi", text: "Ketuk untuk membaca. Jumlah dibaca dan dibagikan tampil di bawahnya." }, HELP] },
@@ -58,9 +58,12 @@ export const GUIDES = {
   mitra: { title: "Dasbor mitra", tips: ["Nyalakan \"Online\" agar bisa menerima pesanan. Biarkan aplikasi tetap terbuka selama online.", "Terima pesanan dalam 3 menit; bila tidak, pesanan dialihkan ke mitra lain.", "Saldo bisa ditarik minimal Rp100.000. Biaya transfer ditanggung mitra."],
     steps: [{ sel: ".mt-online", title: "Status online", text: "Nyalakan saat siap menerima pasien." }, { sel: ".mt-tabs", title: "Menu mitra", text: "Pesanan, layanan, profil, dan keuangan." }, HELP] },
   "mitra-daftar": { title: "Daftar mitra", tips: ["Siapkan foto dokumen: KTP, STR, SIP (praktik mandiri) atau NIB dan izin operasional (institusi).", "Dokumen dienkripsi dan hanya bisa dibuka admin untuk verifikasi.", "Usulkan layanan dan tarif; admin akan meninjau sebelum tampil ke pasien."] },
+  nilai: { title: "Nilai Temanii", tips: ["Rating bintang bisa diubah kapan saja.", "Saran boleh anonim. Masukan langsung tampil untuk pengguna lain, jadi jangan menulis identitas.", "Penilaian lengkap adalah kuesioner untuk studi. Sukarela, tanpa nama, dan bisa ditarik kembali."] },
+  instrumen: { title: "Skrining lainnya", tips: ["Pilih sendiri apakah jawabanmu boleh dipakai untuk studi tanpa identitas.", "Pertanyaan bertanda * wajib dijawab.", "Hasilnya tersimpan di Riwayat skrining dan bukan diagnosis."] },
+  pengingat: { title: "Pengingat & alarm", tips: ["Pilih Alarm untuk musik dan getaran, atau Notifikasi saja bila ingin lebih tenang.", "Nyalakan \"Kirim pengingat ke HP ini\" agar diingatkan walau aplikasi tertutup.", "Ketuk Coba sekarang untuk mendengar hasilnya."] },
   staf: { title: "Dasbor pendamping", tips: ["Kartu di atas menunjukkan dampingan yang butuh perhatian.", "Buka Pesan untuk membalas chat dampingan."] },
   pesan: { title: "Pesan dampingan", tips: ["Pilih dampingan di sebelah kiri untuk membuka chat.", "Tekan lama pesan untuk membalas atau menghapus."] },
-  admin: { title: "Panel admin", tips: ["Gunakan menu di samping untuk mengelola pengguna, konten, mitra, tarif layanan, dan keuangan.", "Admin tidak bisa membaca isi chat maupun catatan kesehatan pengguna."] }
+  admin: { title: "Panel admin", tips: ["Gunakan menu di samping untuk mengelola pengguna, konten, mitra, tarif layanan, dan keuangan.", "Instrumen skrining: buat kuesioner sendiri atau impor XLSForm dari KoboToolbox.", "Laporan: ringkasan untuk donor, penggunaan, kepuasan, dan hasil skrining.", "Admin tidak bisa membaca isi chat maupun catatan kesehatan pengguna."] }
 };
 
 export function routeKey() {
@@ -97,7 +100,7 @@ export function startTour(k = routeKey()) {
     if (el) el.scrollIntoView({ block: "center", behavior: "instant" });
     const r = el?.getBoundingClientRect();
     tourEl.innerHTML = `${r ? `<div class="tour-hole" style="left:${r.left / z - 6}px;top:${r.top / z - 6}px;width:${r.width / z + 12}px;height:${r.height / z + 12}px"></div>` : `<div class="tour-dim"></div>`}
-      <div class="tour-card" tabindex="-1"><div class="between"><span class="tour-n">${i + 1} dari ${steps.length}</span><button type="button" class="tour-x" data-t="skip" aria-label="Tutup tur">✕</button></div>
+      <div class="tour-card" tabindex="-1"><div class="between"><span class="tour-n">${i + 1} dari ${steps.length}</span><button type="button" class="tour-x" data-t="skip" aria-label="Tutup tur">${icon.x}</button></div>
       <h3 id="tour-t">${esc(s.title)}</h3><p>${esc(s.text).replace(/\n/g, "<br>")}</p>
       <div class="tour-btns">${i ? `<button type="button" class="btn sm gray" data-t="prev">Kembali</button>` : `<button type="button" class="btn sm gray" data-t="skip">Lewati</button>`}
       <button type="button" class="btn sm" data-t="next">${i === steps.length - 1 ? "Selesai" : "Lanjut"}</button></div>
@@ -145,9 +148,9 @@ export function openHelp() {
   closeTour(); document.querySelector(".help-sheet")?.remove();
   const k = routeKey(), g = guideFor(k);
   const bg = document.createElement("div"); bg.className = "modal-bg help-sheet";
-  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="hs-t"><div class="between"><h2 id="hs-t" style="margin:0">Bantuan: ${esc(g.title)}</h2><button type="button" class="icon-btn" data-h="x" aria-label="Tutup">✕</button></div>
-    <ul class="hs-tips">${g.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-    <div class="grid2"><button type="button" class="btn" data-h="tour">▶ Tur halaman ini</button>${canSpeak() ? `<button type="button" class="btn gray" data-h="speak">${isSpeaking() ? "■ Hentikan suara" : "🔊 Bacakan halaman"}</button>` : ""}</div>
+  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="hs-t"><div class="between"><h2 id="hs-t" style="margin:0">Bantuan: ${esc(g.title)}</h2><button type="button" class="icon-btn" data-h="x" aria-label="Tutup">${icon.x}</button></div>
+    <ul class="hs-tips">${g.tips.map((t) => `<li><span class="ht-i">${ico("tips", 16)}</span><span>${esc(t)}</span></li>`).join("")}</ul>
+    <div class="grid2"><button type="button" class="btn" data-h="tour">${ico("tour")} Tur halaman ini</button>${canSpeak() ? `<button type="button" class="btn gray" data-h="speak">${isSpeaking() ? ico("stop") + " Hentikan suara" : ico("speaker") + " Bacakan halaman"}</button>` : ""}</div>
     <div class="hs-a11y">${a11yControls()}</div>
     <a class="btn ghost" href="#/tampilan" data-h="all">Semua pengaturan tampilan & aksesibilitas</a></div>`;
   const close = () => bg.remove();
@@ -156,7 +159,7 @@ export function openHelp() {
     const h = e.target.closest("[data-h]")?.dataset.h;
     if (h === "x" || h === "all") close();
     if (h === "tour") { close(); setTimeout(() => startTour(k), 60); }
-    if (h === "speak") { const b = e.target.closest("[data-h]"); if (isSpeaking()) { stopSpeak(); b.textContent = "🔊 Bacakan halaman"; } else { close(); speak(pageText()); } }
+    if (h === "speak") { const b = e.target.closest("[data-h]"); if (isSpeaking()) { stopSpeak(); b.innerHTML = ico("speaker") + " Bacakan halaman"; } else { close(); speak(pageText()); } }
   });
   bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   bindA11yControls(bg.querySelector(".hs-a11y"));

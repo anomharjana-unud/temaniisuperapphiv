@@ -50,5 +50,16 @@ export function mountCharts(root) {
 /** Bar tersegmen 100% (dengan celah 2px) + label persen. parts: [{label, n, color}]. */
 export function segBar(parts) {
   const total = parts.reduce((a, p) => a + p.n, 0) || 1;
-  return `<div class="seg" role="img" aria-label="${esc(parts.filter((p) => p.n).map((p) => `${p.label} ${Math.round((p.n / total) * 100)}%`).join(", "))}">${parts.filter((p) => p.n).map((p) => `<i style="flex:${p.n};background:${p.color}" title="${esc(p.label)} ${Math.round((p.n / total) * 100)}%"></i>`).join("")}</div>`;
+  return `<div class="segb" role="img" aria-label="${esc(parts.filter((p) => p.n).map((p) => `${p.label} ${Math.round((p.n / total) * 100)}%`).join(", "))}">${parts.filter((p) => p.n).map((p) => `<i style="flex:${p.n};background:${p.color}" title="${esc(p.label)} ${Math.round((p.n / total) * 100)}%"></i>`).join("")}</div>`;
+}
+/** Kolom per periode (satu seri). rows: [{l, v, full}]. Arahkan atau ketuk untuk melihat angkanya. */
+export function columns(rows, { color = "#B23A48", label = "", height = 130 } = {}) {
+  const max = Math.max(1, ...rows.map((r) => r.v)), step = Math.max(1, Math.ceil(rows.length / 7)), last = rows[rows.length - 1];
+  return `<div class="cc" data-tipbox role="group" aria-label="${esc(label)}"><div class="cc-y"><span>${max.toLocaleString("id-ID")}</span><span>0</span></div><div class="cc-p" style="height:${height}px">${rows.map((r) => `<button type="button" data-tipcell="${esc(`${r.full || r.l}: ${r.v.toLocaleString("id-ID")}`)}" title="${esc(`${r.full || r.l}: ${r.v.toLocaleString("id-ID")}`)}" aria-label="${esc(`${r.full || r.l}: ${r.v}`)}"><i style="height:${(r.v / max) * 100}%;background:${color}"></i></button>`).join("")}</div>
+    <div class="cc-x">${rows.map((r, i) => `<span>${(rows.length - 1 - i) % step === 0 ? esc(r.l) : ""}</span>`).join("")}</div><span class="tiny muted" data-tipout>${last ? esc(`${last.full || last.l}: ${last.v.toLocaleString("id-ID")}`) : ""}</span></div>`;
+}
+/** Batang mendatar dengan label dan angka. rows: [{l, v, t}]; t = teks angka. */
+export function hbars(rows, { color = "#B23A48", max = null } = {}) {
+  const m = max ?? Math.max(1, ...rows.map((r) => Number(r.v) || 0));
+  return `<div class="hb">${rows.map((r) => `<div class="hb-r"><span class="hb-l">${esc(r.l)}</span><span class="hb-b"><i style="width:${Math.max(0, Math.min(100, ((Number(r.v) || 0) / m) * 100))}%;background:${color}"></i></span><b class="hb-v">${esc(r.t ?? r.v)}</b></div>`).join("")}</div>`;
 }

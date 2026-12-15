@@ -1,0 +1,65 @@
+// Impor/ekspor instrumen dalam format XLSForm (dipakai KoboToolbox, ODK, SurveyCTO).
+// Kolom tambahan temanii_* dan score/alert pada lembar choices diabaikan oleh Kobo, tetapi menjaga skor saat diimpor kembali.
+import { writeXlsx, readSheets, toObjects } from "./xlsx.js";
+import { checkExpr } from "./expr.js";
+const YN = [{ v: "ya", l: "Ya", s: "" }, { v: "tidak", l: "Tidak", s: "" }];
+const S = (v) => String(v ?? "").trim(), slug = (v, d) => { let s = S(v).toLowerCase().normalize("NFKD").replace(/[^\w]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40); if (!s) s = d; return /^[a-z_]/.test(s) ? s : "q" + s; };
+export { slug, YN };
+const HSURVEY = ["type", "name", "label", "hint", "required", "relevant", "constraint", "constraint_message", "calculation", "appearance", "parameters", "temanii_type", "temanii_sub", "temanii_opts"];
+const XT = { text: "text", long: "text", integer: "integer", decimal: "decimal", date: "date", time: "time", datetime: "dateTime", gps: "geopoint", ack: "acknowledge", note: "note", calc: "calculate", slider: "range", rating: "range", nps: "range" };
+const choiceName = (v) => S(v).replace(/\s+/g, "_");
+/** Instrumen → berkas XLSForm (Uint8Array). */
+export function toXlsForm(spec) {
+  const rows = [HSURVEY], lists = new Map(), choices = [["list_name", "name", "label", "score", "alert", "exclusive"]], tOpts = (o) => { const c = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "" && v !== false && v !== null)); return Object.keys(c).length ? JSON.stringify(c) : ""; };
+  const listOf = (opts, hint) => { const key = JSON.stringify(opts); if (!lists.has(key)) { const n = `${slug(hint, "daftar")}_${lists.size + 1}`; lists.set(key, n); for (const o of opts) choices.push([n, choiceName(o.v), o.l, o.s ?? "", o.alert ? "ya" : "", o.excl || o.na ? (o.na ? "na" : "ya") : ""]); } return lists.get(key); };
+  const push = (o) => rows.push(HSURVEY.map((h) => o[h] ?? "")); let open = false; const close = () => { if (open) push({ type: "end_group" }); open = false; };
+  const cons = (it) => { const c = []; if (["integer", "decimal"].includes(it.type)) { if (S(it.min) !== "") c.push(`. >= ${it.min}`); if (S(it.max) !== "") c.push(`. <= ${it.max}`); } if (it.type === "multi" && it.max) c.push(`count-selected(.) <= ${it.max}`); if (it.constraint) c.push(c.length ? `(${it.constraint})` : it.constraint); return c.join(" and "); };
+  for (const it of spec.items) {
+    const base = { name: it.name, label: it.label || (it.type === "note" ? "-" : it.name), hint: it.hint, required: it.required ? "yes" : "", relevant: it.relevant, constraint: cons(it), constraint_message: it.constraintMsg, temanii_sub: it.sub || "", temanii_opts: tOpts({ noScore: it.noScore, scored: it.scored, unit: it.unit, show: it.show, minLabel: it.minLabel, maxLabel: it.maxLabel, ackLabel: it.ackLabel, min: ["integer", "decimal"].includes(it.type) && S(it.min) !== "" ? Number(it.min) : "", max: ["integer", "decimal", "multi"].includes(it.type) && S(it.max) !== "" ? Number(it.max) : "", constraint: it.constraint }) };
+    if (it.type === "section") { close(); if (it.label || it.relevant) { push({ type: "begin_group", name: it.name, label: it.label || " ", relevant: it.relevant, appearance: "field-list", hint: it.hint }); open = true; } continue; }
+    if (it.type === "matrix") { push({ ...base, type: "begin_group", required: "", constraint: "", appearance: "table-list", temanii_type: "matrix", hint: "" }); const l = listOf(it.options, it.name); for (const r of it.rows || []) push({ type: `select_one ${l}`, name: `${it.name}__${r.v}`, label: r.l, required: it.required ? "yes" : "" }); push({ type: "end_group" }); continue; }
+    const kind = { single: "select_one", yn: "select_one", dropdown: "select_one", likert: "select_one", multi: "select_multiple", rank: "rank" }[it.type];
+    if (kind) { push({ ...base, type: `${kind} ${listOf(it.options || [], it.name)}`, appearance: { dropdown: "minimal", likert: "likert", yn: "horizontal" }[it.type] || "", temanii_type: it.type }); continue; }
+    const p = it.type === "rating" ? `start=1 end=${it.max || 5} step=1` : it.type === "nps" ? "start=0 end=10 step=1" : it.type === "slider" ? `start=${it.min ?? 0} end=${it.max ?? 10} step=${it.step || 1}` : "";
+    push({ ...base, type: XT[it.type], label: it.type === "calc" ? it.label || "" : base.label, calculation: it.calculation, required: it.type === "calc" || it.type === "note" ? "" : base.required, appearance: it.type === "long" ? "multiline" : it.type === "rating" ? "rating" : "", parameters: p, temanii_type: it.type });
+  } close();
+  const { mode = "none", bands = [], calc = "", show } = spec.scoring || {};
+  return writeXlsx([{ name: "survey", rows, widths: [24, 18, 46, 30, 10, 34, 26, 26, 34, 14, 22, 14, 14, 24] }, { name: "choices", rows: choices.length > 1 ? choices : [...choices, ["kosong", "x", "x"]], widths: [22, 20, 36, 8, 8, 10], text: [1] },
+    { name: "settings", rows: [["form_title", "form_id", "version", "default_language"], [spec.title || "Instrumen", slug(spec.title, "instrumen"), String(spec.version || 1), ""]], widths: [40, 24, 12, 18], text: [2] },
+    { name: "temanii", header: 1, rows: [["kunci", "nilai"], ...Object.entries({ desc: spec.desc, source: spec.source, audience: spec.audience, every: spec.every, layout: spec.layout, consent: spec.consent, thanks: spec.thanks, scoring: JSON.stringify({ mode, ...(calc ? { calc } : {}), bands, ...(show === false ? { show } : {}) }) }).filter(([, v]) => v != null && v !== "")], widths: [18, 90] }]);
+}
+/** Berkas XLSForm → {spec, warnings}. Jenis yang tidak didukung dilewati dan dilaporkan. */
+export async function fromXlsForm(file) {
+  const sh = await readSheets(file), sheet = (n) => sh.find((s) => s.name.trim().toLowerCase() === n), sv = sheet("survey"); if (!sv) throw new Error("Lembar \"survey\" tidak ditemukan. Pastikan berkasnya berformat XLSForm.");
+  const W = [], heads = (r) => (r || []).map((h) => S(h)), labelKey = (H, k) => H.find((h) => h.toLowerCase() === k) || H.find((h) => new RegExp(`^${k}::?.*(indonesia|\\(id\\))`, "i").test(h)) || H.find((h) => new RegExp(`^${k}::?`, "i").test(h));
+  const H = heads(sv.rows[0]), Lk = labelKey(H, "label"), Hk = labelKey(H, "hint"), Ck = labelKey(H, "constraint_message"), chs = sheet("choices"), CH = heads(chs?.rows[0]), CL = labelKey(CH, "label"), lists = {};
+  for (const c of chs ? toObjects(chs.rows) : []) { const l = S(c.list_name || c["list name"]); if (!l) continue; const s = S(c.score); (lists[l] ||= []).push({ v: S(c.name), l: S(c[CL]) || S(c.name), s: s === "" || Number.isNaN(Number(s)) ? "" : Number(s), ...(S(c.alert) ? { alert: true } : {}), ...(S(c.exclusive) === "na" ? { na: true } : S(c.exclusive) ? { excl: true } : {}) }); }
+  const items = [], stack = [], names = new Set(), skip = {}; let blank = 0, pendingBreak = false, matrix = null;
+  const uniq = (n) => { let x = n, i = 2; while (names.has(x)) x = `${n}_${i++}`; names.add(x); return x; }, both = (a, b) => (a && b ? `(${a}) and (${b})` : a || b || "");
+  const add = (it) => { if (pendingBreak && it.type !== "section") items.push({ name: uniq("lanjutan_" + ++blank), type: "section", label: "" }); pendingBreak = false; items.push(it); };
+  for (const r of toObjects(sv.rows)) {
+    const raw = S(r.type), [t0, ln] = raw.split(/\s+/), t = t0.toLowerCase(), ty = t === "begin" || t === "end" ? `${t}_${S(ln).toLowerCase()}` : t, rel = S(r.relevant || r.relevance), ap = S(r.appearance).toLowerCase(), tt = S(r.temanii_type);
+    if (!t) continue; const label = S(r[Lk]).replace(/<[^>]+>/g, ""), hint = S(r[Hk]);
+    if (ty === "begin_group" || ty === "begin_repeat" || ty === "begin_score" || ty === "begin_kobomatrix") {
+      if (ty === "begin_repeat") W.push(`Baris ${r.__row}: kelompok berulang "${label || S(r.name)}" diimpor sebagai bagian biasa (diisi sekali).`);
+      if (ty === "begin_kobomatrix") W.push(`Baris ${r.__row}: matriks Kobo "${label || S(r.name)}" diurai menjadi pertanyaan biasa.`);
+      if (tt === "matrix" || /table-list/.test(ap) || ty === "begin_score") { matrix = { name: uniq(slug(r.name, "matriks")), type: "matrix", label, hint, relevant: both(stack.at(-1)?.rel, rel), rows: [], options: lists[S(r["kobo--score-choices"])] || null, sub: S(r.temanii_sub), other: [] }; stack.push({ rel: stack.at(-1)?.rel || "", m: true }); continue; }
+      const own = both(stack.at(-1)?.rel, rel); stack.push({ rel: own }); if (label || !/^field-list$/.test(ap)) { pendingBreak = false; add({ name: uniq(slug(r.name, "bagian")), type: "section", label, hint, relevant: own }); } continue; }
+    if (/^end_(group|repeat|score|kobomatrix)$/.test(ty)) { const s = stack.pop(); if (s?.m && matrix) { const m = matrix; matrix = null; if (m.rows.length && m.options) { delete m.other; add(m); } } else pendingBreak = true; continue; }
+    if (matrix && (t === "select_one" || t === "score__row")) { if (!matrix.options) matrix.options = lists[ln] || []; if (S(r.required)) matrix.required = /^(yes|true|1|ya)/i.test(S(r.required)); matrix.rows.push({ v: slug(S(r.name).replace(matrix.name + "__", ""), "b" + (matrix.rows.length + 1)), l: label }); continue; }
+    if (matrix) { W.push(`Baris ${r.__row}: "${raw}" di dalam matriks dilewati.`); continue; }
+    const it = { name: S(r.name) && /^[A-Za-z_][\w.-]*$/.test(S(r.name)) ? uniq(S(r.name)) : uniq(slug(r.name || label, "q" + (items.length + 1))), label, hint, required: /^(yes|true|1|ya)/i.test(S(r.required)), relevant: stack.length ? both(stack.at(-1).rel, rel) : rel, sub: S(r.temanii_sub) };
+    const P = Object.fromEntries([...S(r.parameters).matchAll(/(\w+)\s*=\s*([\w.-]+)/g)].map((m) => [m[1], m[2]]));
+    if (["select_one", "select_multiple", "rank"].includes(t)) { it.options = (ln === "yes_no" && !lists[ln] ? YN : lists[ln] || []).map((o) => ({ ...o })); if (!it.options.length) W.push(`Baris ${r.__row}: daftar pilihan "${ln || ""}" tidak ditemukan.`); if (/or_other/.test(raw)) { it.options.push({ v: "lainnya", l: "Lainnya", s: "" }); W.push(`Baris ${r.__row}: or_other menjadi pilihan "Lainnya".`); }
+      it.type = t === "rank" ? "rank" : t === "select_multiple" ? "multi" : ["single", "yn", "dropdown", "likert"].includes(tt) ? tt : /likert/.test(ap) ? "likert" : /minimal|autocomplete/.test(ap) ? "dropdown" : it.options.length === 2 && it.options.every((o) => /^(ya|tidak|yes|no)$/i.test(o.l)) ? "yn" : "single"; }
+    else if (t === "text" || t === "string") it.type = /multi-?line/.test(ap) ? "long" : "text"; else if (["integer", "int"].includes(t)) it.type = "integer"; else if (t === "decimal") it.type = "decimal"; else if (t === "date") it.type = "date"; else if (t === "time") it.type = "time"; else if (t === "datetime") it.type = "datetime"; else if (t === "geopoint") it.type = "gps"; else if (["acknowledge", "trigger"].includes(t)) it.type = "ack"; else if (t === "note") it.type = "note";
+    else if (t === "calculate") { it.type = "calc"; it.calculation = S(r.calculation); it.required = false; } else if (t === "range") { it.type = tt === "nps" ? "nps" : /rating/.test(ap) ? "rating" : "slider"; it.min = Number(P.start ?? 0); it.max = Number(P.end ?? 10); it.step = Number(P.step ?? 1); if (it.type === "rating") delete it.min; }
+    else { skip[t] = (skip[t] || 0) + 1; names.delete(it.name); continue; }
+    let o = {}; try { o = JSON.parse(S(r.temanii_opts) || "{}"); } catch { /* abaikan */ } Object.assign(it, o); if (!o.constraint && S(r.constraint) && !(o.min != null || o.max != null)) it.constraint = S(r.constraint); it.constraintMsg = S(r[Ck]); add(it);
+  }
+  for (const it of items) { if (it.relevant?.startsWith("(") && !/\) and \(/.test(it.relevant)) it.relevant = it.relevant.trim(); for (const k of Object.keys(it)) if (it[k] === "" || it[k] === undefined || it[k] === false) delete it[k]; for (const k of ["relevant", "constraint", "calculation"]) if (it[k]) { const e = checkExpr(it[k], items.map((x) => x.name)); if (e) W.push(`"${it.label || it.name}": rumus ${k === "relevant" ? "logika tampil" : k === "constraint" ? "validasi" : "perhitungan"} perlu diperiksa (${e}).`); } }
+  for (const [k, n] of Object.entries(skip)) W.push(`Jenis "${k}" belum didukung, ${n} baris dilewati.`);
+  const st = toObjects(sheet("settings")?.rows || [])[0] || {}, tm = Object.fromEntries(toObjects(sheet("temanii")?.rows || []).map((x) => [x.kunci, x.nilai])); let scoring = { mode: "none", bands: [] }; try { if (tm.scoring) scoring = JSON.parse(tm.scoring); } catch { /* abaikan */ }
+  if (!items.length) throw new Error("Tidak ada pertanyaan yang bisa diimpor."); if (!tm.scoring && items.some((i) => (i.options || []).some((o) => o.s !== "" && o.s != null))) scoring.mode = "sum";
+  return { spec: { title: S(st.form_title) || (file.name || "Instrumen").replace(/\.\w+$/, ""), desc: S(tm.desc), source: S(tm.source), audience: S(tm.audience) || "semua", every: Number(tm.every) || 0, layout: S(tm.layout) || "section", consent: S(tm.consent), thanks: S(tm.thanks), active: false, version: 1, items, scoring }, warnings: W };
+}

@@ -49,7 +49,7 @@ const typeOf = (msg) => (msg.image ? "img" : msg.audio ? "audio" : msg.doc ? "do
 const payload = ({ text, reply, image, audio, doc: dc, fwd }) => ({ t: text || "", ...(reply ? { r: reply } : {}), ...(fwd ? { fw: 1 } : {}),
   ...(image ? { im: { th: image.thumb, w: image.w, h: image.h } } : {}), ...(audio ? { au: { dur: audio.dur, mime: audio.mime } } : {}), ...(dc ? { dc: { name: dc.name, size: dc.size, mime: dc.mime } } : {}) });
 const dur = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
-export const previewOf = (msg) => (msg.image || msg.img ? "📷 Foto" + (msg.text ? " · " + msg.text : "") : msg.audio ? `🎤 Pesan suara (${dur(msg.audio.dur || 0)})` : msg.doc ? `📄 ${msg.doc.name}` : String(msg.text || "")).slice(0, 80);
+export const previewOf = (msg) => (msg.image || msg.img ? "Foto" + (msg.text ? " · " + msg.text : "") : msg.audio ? `Pesan suara (${dur(msg.audio.dur || 0)})` : msg.doc ? `Dokumen: ${msg.doc.name}` : String(msg.text || "")).slice(0, 80);
 async function uploadFor(key, msg, scope) {
   const b = msg.image?.bytes || msg.audio?.bytes || msg.doc?.bytes; if (!b) return null;
   return putMedia(key, b, scope, msg.image ? "image/jpeg" : msg.audio ? msg.audio.mime : msg.doc.mime, msg.image?.url || msg.audio?.url || msg.doc?.url);
@@ -104,7 +104,7 @@ export async function sendConversation(u, from, peerUid, msg, { priority = false
 }
 export async function conversationPreview(u, meta) {
   if (!meta?.lastCt) return meta?.lastPreview || "";
-  try { const key = await keyForMsg(u, { ku: meta.lastKu, kc: meta.lastKc, cu: meta.lastCu }); return (await open(key, meta.lastCt, meta.lastIv)).p; } catch { return "🔒 Pesan terenkripsi"; }
+  try { const key = await keyForMsg(u, { ku: meta.lastKu, kc: meta.lastKc, cu: meta.lastCu }); return (await open(key, meta.lastCt, meta.lastIv)).p; } catch { return "Pesan terenkripsi"; }
 }
 export const conversationMedia = async (u, m) => mediaUrl(await keyForMsg(u, m.raw), m.raw.media, mimeOf(m));
 export const conversationKeyOf = (u, m) => () => keyForMsg(u, m.raw);
@@ -176,7 +176,7 @@ export async function roomSummary(rid) {
   const mem = await myMembership(rid);
   const last = await new Promise((res) => { const un = onSnapshot(query(roomMsgs(rid), orderBy("at"), limitToLast(1)), (s) => { un(); res(s.docs[0] || null); }, () => res(null)); });
   let text = "", at = 0, name = "";
-  if (last) { const m = (await decryptRoom(rid, [last]).catch(() => [null]))[0]; at = last.data().at; name = last.data().sender === uidNow() ? "Kamu" : last.data().name; text = !m ? "" : m.type === "deleted" ? "🚫 Pesan dihapus" : m.locked ? "🔒 Pesan terenkripsi" : previewOf(m); }
+  if (last) { const m = (await decryptRoom(rid, [last]).catch(() => [null]))[0]; at = last.data().at; name = last.data().sender === uidNow() ? "Kamu" : last.data().name; text = !m ? "" : m.type === "deleted" ? "Pesan dihapus" : m.locked ? "Pesan terenkripsi" : previewOf(m); }
   let unread = 0;
   if (mem) { try { unread = (await getCountFromServer(query(roomMsgs(rid), where("at", ">", mem.readAt || 0)))).data().count; } catch { unread = 0; } }
   return { member: !!mem, text, at, name, unread };

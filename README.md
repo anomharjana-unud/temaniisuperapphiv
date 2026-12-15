@@ -8,6 +8,7 @@ Temanii adalah aplikasi pendamping pencegahan dan pengobatan HIV/IMS. Bentuknya 
 
 1. Siapkan server Firebase terlebih dahulu (PANDUAN-SETUP.md, Langkah 1–5).
 2. Isi **`js/config.js`** → `firebaseConfig` dengan nilai dari Firebase Console. Atur juga `APP.crisisNumber` dan, bila perlu, ambang klinis di `APP.clinical`.
+   > **Memperbarui dari versi sebelumnya?** Jangan menimpa `js/config.js` Anda. Ikuti "Memperbarui dari versi 5 ke versi 6" di PANDUAN-SETUP.md.
 3. Buat repo baru di GitHub, misalnya `temanii`. Unggah **seluruh isi folder ini** ke cabang `main`, termasuk file tersembunyi `.nojekyll`:
    ```bash
    git init && git add . && git commit -m "Temanii"
@@ -35,7 +36,7 @@ python3 -m http.server 8000
 |---|---|---|
 | **Pengguna** | Beranda adaptif | Skrining, tes, PrEP/PEP, pengingat obat, catatan lab, chat pendamping, komunitas, edukasi, check-in, Poin Sehat, privasi |
 | **Pendamping** | `#/staf` | Daftar dampingan yang perlu dihubungi, detail dampingan (hanya data yang diizinkan), chat, permintaan, verifikasi poin, kode pendamping, membalas di komunitas |
-| **Admin** | `#/admin` | Moderasi komunitas, pengguna dan peran, konten (edukasi, kuis, FAQ, ruang, kuesioner), layanan, hadiah dan penukaran, laporan agregat + CSV. Admin **tidak** membuka catatan kesehatan. |
+| **Admin** | `#/admin` | Moderasi komunitas, pengguna dan peran, konten (edukasi, kuis, FAQ, ruang, kuesioner), layanan (termasuk unggah Excel), hadiah dan penukaran, instrumen skrining, laporan (Ringkasan, Indikator program, Penggunaan, Kepuasan, Skrining). Admin **tidak** membuka catatan kesehatan. |
 
 ## Struktur
 
@@ -52,14 +53,20 @@ js/store.js             semua akses data Firestore
 js/defaults.js          konten cadangan jika server kosong, SRQ-20, Poin Sehat
 js/ui.js, util.js       komponen tampilan dan fungsi bantu
 js/lock.js              kunci PIN lokal, kunci otomatis, keluar cepat
-js/reminders.js         pengingat obat di perangkat
+js/reminders.js         jadwal pengingat, notifikasi, dan langganan push
+js/alarm.js             musik alarm (disintesis di perangkat), getaran, layar alarm
+js/voice.js, a11y.js    rekaman suara materi, pemilihan suara HP, perapian teks
+js/form.js, expr.js     mesin formulir, skor, dan logika gaya XLSForm
+js/evalspec.js          kuesioner MAUQ + penerimaan + NPS
+js/study.js, usage.js   data studi tanpa identitas, penghitung pemakaian
+js/directory.js         direktori layanan: kategori, Excel, jarak
+js/xlsx.js, xlsform.js  baca/tulis Excel tanpa pustaka luar, impor/ekspor XLSForm
 js/crypto.js            enkripsi end-to-end (kunci, cadangan PIN, kunci grup)
 js/chatdata.js          data chat terenkripsi (pesan, foto, reaksi, status baca)
 js/wachat.js            komponen chat ala WhatsApp
-js/ai.js                mesin AI di perangkat (wllama)
+js/ai.js                Tanya AI lewat Worker
 js/install.js           pilihan pasang aplikasi (PWA)
 js/features.js          ikon flat & daftar fitur
-js/vendor/wllama/       pustaka wllama + berkas WebAssembly (±28 MB)
 js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 ```
 
@@ -69,6 +76,18 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 - Teks layar: `js/screens/*.js`.
 - Konten edukasi, FAQ, kuis, layanan, dan hadiah **tidak perlu diubah di kode**. Kelola dari **Panel Admin**.
 - Setiap kali file diubah, naikkan `CACHE` di `sw.js` (misalnya `temanii-v2`) agar pengguna mendapat versi terbaru.
+
+## Fitur versi 6
+
+- **Nilai Temanii** (`#/nilai`): rating 5 bintang, saran & masukan (anonim atau nama samaran, langsung tampil), dan kuesioner MAUQ + penerimaan + NPS. Ajakan menilai muncul di Beranda setelah 14 hari.
+- **Laporan** (dahulu Laporan Dinkes) dengan 5 tab. Bisa dicetak/PDF dan diunduh ke Excel.
+- **Statistik**: kunjungan, pengguna aktif harian/mingguan/bulanan, pemasangan PWA per jenis perangkat.
+- **Instrumen skrining buatan admin**: 22 jenis isian, logika tampil, perhitungan, skor, kategori hasil, impor/ekspor XLSForm. Lihat `PANDUAN-STUDI.md` di paket server.
+- **Direktori layanan**: unggah massal lewat Excel, dan urutan terdekat dengan GPS (opsional, posisi tidak disimpan).
+- **Suara pembaca**: memilih suara Indonesia paling alami di HP, membaca singkatan dengan benar, jeda antarkalimat. Admin bisa merekam atau mengunggah suara manusia per materi.
+- **Ikon flat** menggantikan emoji di menu, tips, dan tombol. Emoji hanya dipakai untuk pilihan dan riwayat perasaan, serta di isi pesan chat.
+- **Pengingat & alarm** (`#/pengingat`): alarm dengan 4 pilihan musik dan getaran, atau notifikasi saja; push saat aplikasi tertutup lewat Worker.
+- **PrEP LEN**: informasi, status ketersediaan yang dikelola admin, catatan suntikan, jadwal 26 minggu ± 2 minggu, pengingat, dan kategori di direktori.
 
 ## Fitur versi 3
 
@@ -194,7 +213,7 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 
 ## Merilis versi baru (agar aplikasi terpasang ikut diperbarui)
 
-1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v5.0` → `temanii-v5.1`. Langkah ini yang memicu pembaruan di HP.
+1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v6.0` → `temanii-v6.1`. Langkah ini yang memicu pembaruan di HP.
 2. Commit dan push. GitHub Pages butuh hingga ±10 menit untuk menyebarkan file baru.
 3. Di HP pengguna, aplikasi memeriksa versi baru setiap kali dibuka atau kembali aktif, dan setiap 30 menit. Bila ada, muncul bilah **"Versi baru Temanii sudah siap · Muat ulang"**. Jika diabaikan, versi baru tetap terpakai saat aplikasi dibuka berikutnya.
 4. Nama, ikon, dan warna di `manifest.webmanifest` diperbarui oleh sistem HP sendiri. Di Android bisa butuh hingga sehari; di iPhone baru berubah setelah aplikasi dipasang ulang.
@@ -202,7 +221,7 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 ## Batasan yang disengaja (paket gratis Spark)
 
 - **Notifikasi chat hanya saat aplikasi/peramban terbuka.** Push ke HP yang aplikasinya tertutup butuh Cloud Functions (Blaze).
-- **Pengingat obat:** notifikasi peramban saat aplikasi aktif, ditambah file kalender `.ics` yang bisa diunduh. Push dari server tidak dipakai karena butuh Cloud Functions (Blaze).
+- **Pengingat saat aplikasi tertutup** dikirim Worker (`PANDUAN-PUSH.md`). Bunyinya memakai nada notifikasi HP; musik alarm hanya diputar saat aplikasi terbuka.
 - **Foto chat disimpan terenkripsi di Firestore**, bukan di Firebase Storage yang butuh Blaze. Ukurannya maksimal ±560 KB setelah kompresi, dan setiap foto memakai ±0,7 MB kuota (1 GiB gratis).
 - **Gambar konten publik** disimpan sebagai dokumen Firestore (`pubmedia`, maks. ±650 KB per gambar), bukan Storage. Video tidak diunggah: pakai tautan YouTube.
 - **Pesan suara dan PDF** disimpan terenkripsi di Firestore (maks. ±700 KB per berkas).

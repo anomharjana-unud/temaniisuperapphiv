@@ -14,6 +14,7 @@ export const icon = {
   pin: P('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
   chat: P('<path d="M4 5h16v11H9l-5 4z"/>'),
   grid: P('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>'),
+  chatS: P('<path d="M4 5h16v11H9l-5 4z" fill="currentColor" fill-opacity=".2"/>'),
   ai: P('<path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>'),
   coin: P('<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9 11h6"/>'),
   people: P('<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0"/>'),
@@ -26,8 +27,39 @@ export const icon = {
   clock: P('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   plus: P('<path d="M12 5v14M5 12h14"/>'),
   search: P('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>'),
-  exit: P('<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>')
+  exit: P('<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'),
+  speaker: P('<path d="M4 9.5v5h3.5L12 19V5L7.500 9.500z" fill="currentColor" fill-opacity=".2"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>'),
+  stop: P('<rect x="6.500" y="6.500" width="11" height="11" rx="2.500" fill="currentColor" fill-opacity=".25"/>'),
+  play: P('<path d="M8 5.500l10.500 6.500L8 18.500z" fill="currentColor" fill-opacity=".25"/>'),
+  pause: P('<path d="M9 6v12M15 6v12" stroke-width="3"/>'),
+  tips: P('<path d="M12 3a6 6 0 0 0-3.600 10.800c.7.600 1.100 1.300 1.100 2.200h5c0-.9.400-1.600 1.100-2.200A6 6 0 0 0 12 3z" fill="currentColor" fill-opacity=".2"/><path d="M9.800 18.500h4.400M10.800 21h2.400"/>'),
+  tour: P('<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".15"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>'),
+  bell: P('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z" fill="currentColor" fill-opacity=".2"/><path d="M10 20.500a2.200 2.200 0 0 0 4 0"/>'),
+  music: P('<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500" fill="currentColor" fill-opacity=".25"/><circle cx="16.500" cy="16" r="2.500" fill="currentColor" fill-opacity=".25"/>'),
+  vibrate: P('<rect x="8" y="4" width="8" height="16" rx="2" fill="currentColor" fill-opacity=".2"/><path d="M5 9v6M2.500 10.500v3M19 9v6M21.500 10.500v3"/>'),
+  camera: P('<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z" fill="currentColor" fill-opacity=".15"/><circle cx="12" cy="13" r="3.500"/>'),
+  clip: P('<path d="M18.500 11l-7 7a4.200 4.200 0 0 1-6-6l7.500-7.500a2.800 2.800 0 0 1 4 4l-7.500 7.500a1.400 1.400 0 0 1-2-2l6.500-6.500"/>'),
+  doc: P('<path d="M6 3h8l4 4v14H6z" fill="currentColor" fill-opacity=".15"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'),
+  key: P('<circle cx="8" cy="15" r="4" fill="currentColor" fill-opacity=".2"/><path d="M11 12l8-8M16 7l2.500 2.500M13.500 9.500l2 2"/>'),
+  calendar: P('<rect x="4" y="5.500" width="16" height="15" rx="2.500" fill="currentColor" fill-opacity=".12"/><path d="M4 10h16M8 3.500v4M16 3.500v4"/>'),
+  bolt: P('<path d="M13 3L5 13.500h6L10.500 21 19 10h-6z" fill="currentColor" fill-opacity=".25"/>'),
+  flame: P('<path d="M12 3c1 3.500 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .300 1.500 1 2 1.500 2C10.500 8 11 5.500 12 3z" fill="currentColor" fill-opacity=".25"/>'),
+  ban: P('<circle cx="12" cy="12" r="8.500"/><path d="M6.200 6.200l11.600 11.600"/>'),
+  star: P('<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.100 1.100 6L12 17l-5.300 2.900 1.100-6L3.400 9.800l6-.8z"/>'),
+  starFull: P('<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.100 1.100 6L12 17l-5.300 2.900 1.100-6L3.400 9.800l6-.8z" fill="currentColor"/>'),
+  up: P('<path d="M6 15l6-6 6 6"/>'), down: P('<path d="M6 9l6 6 6-6"/>'),
+  trash: P('<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13" fill="currentColor" fill-opacity=".12"/><path d="M10.500 11v5.500M13.500 11v5.500"/>'),
+  copy: P('<rect x="8" y="8" width="12" height="12" rx="2.500" fill="currentColor" fill-opacity=".15"/><path d="M16 8V5.500A1.500 1.500 0 0 0 14.500 4h-9A1.500 1.500 0 0 0 4 5.500v9A1.500 1.500 0 0 0 5.500 16H8"/>'),
+  edit: P('<path d="M5 19l1-4L16 5l3 3L9 18z" fill="currentColor" fill-opacity=".2"/><path d="M14 7l3 3"/>'),
+  image: P('<rect x="4" y="5" width="16" height="14" rx="2.500" fill="currentColor" fill-opacity=".12"/><circle cx="9" cy="10" r="1.500"/><path d="M5 17l4.500-4 3 2.500L16 12l4 4"/>'),
+  download: P('<path d="M12 4v11M8 11l4 4 4-4M5 19.500h14"/>'), upload: P('<path d="M12 15V4M8 8l4-4 4 4M5 19.500h14"/>'),
+  target: P('<circle cx="12" cy="12" r="6.500" fill="currentColor" fill-opacity=".15"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/>')
 };
+/** Ikon kecil sejajar dengan teks. */
+export const ico = (k, s = 18) => (icon[k] || "").replace('width="22" height="22"', `width="${s}" height="${s}" class="ico"`);
+/** Emoji perasaan: 0 Berat … 4 Senang. Satu-satunya tempat emoji dipakai di tampilan; selebihnya ikon flat. */
+const MOOD_EMOJI = ["😢", "😟", "😐", "🙂", "😄"];
+export const face = (i, s = 30) => `<span class="face" style="font-size:${s}px" aria-hidden="true">${MOOD_EMOJI[i]}</span>`;
 
 const TABS = [
   ["beranda", "#/beranda", "Beranda", icon.home],
@@ -105,7 +137,7 @@ export const yn = (key, val) =>
   `<div class="yn" role="group"><button type="button" data-yn="${key}" data-val="1" aria-pressed="${val === true}">Ya</button><button type="button" data-yn="${key}" data-val="0" aria-pressed="${val === false}">Tidak</button></div>`;
 
 export const checkbox = (key, label, on, sub = "") =>
-  `<button type="button" class="check" role="checkbox" data-check="${key}" aria-checked="${!!on}"><span class="box">${on ? "✓" : ""}</span><span class="stack" style="gap:1px"><span style="font-size:14px;font-weight:600">${label}</span>${sub ? `<span class="tiny muted">${sub}</span>` : ""}</span></button>`;
+  `<button type="button" class="check" role="checkbox" data-check="${key}" aria-checked="${!!on}"><span class="box">${on ? ico("check", 16) : ""}</span><span class="stack" style="gap:1px"><span style="font-size:14px;font-weight:600">${label}</span>${sub ? `<span class="tiny muted">${sub}</span>` : ""}</span></button>`;
 
 export const bar = (pct) => `<div class="bar" role="img" aria-label="${Math.round(pct)} persen"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
 
