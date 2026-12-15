@@ -1,0 +1,72 @@
+// Ikon flat dua nada + daftar fitur bersama (Semua Menu, Kesehatanku, navigasi samping).
+// Setiap ikon: lapisan isian lembut (currentColor, transparan) + garis tegas. Warna mengikuti kategori.
+
+const soft = (d) => `<g fill="currentColor" opacity=".22" stroke="none">${d}</g>`;
+const line = (d) => `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+const svg = (s, l) => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">${soft(s)}${line(l)}</svg>`;
+
+export const FI = {
+  skrining: svg('<rect x="5" y="4" width="14" height="17" rx="2.5"/>', '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5V3h6v1.5"/><path d="M8.5 11l2 2 4-4"/><path d="M8.5 17h7"/>'),
+  tes: svg('<path d="M9 3h6v12a3 3 0 0 1-6 0z"/>', '<path d="M8 3h8"/><path d="M9 3v12a3 3 0 0 0 6 0V3"/><path d="M9 10h6"/><path d="M19 6.5c0 1.4-1 2.5-2 2.5"/>'),
+  ims: svg('<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/>', '<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M12 9v6M9 12h6"/>'),
+  ajak: svg('<circle cx="9" cy="8" r="3.5"/>', '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M18 8v6M15 11h6"/>'),
+  prep: svg('<rect x="3.5" y="8" width="17" height="8" rx="4" transform="rotate(-35 12 12)"/>', '<rect x="3.5" y="8" width="17" height="8" rx="4" transform="rotate(-35 12 12)"/><path d="M9.7 8.6l4.6 6.8"/>'),
+  pep: svg('<circle cx="12" cy="13" r="7.5"/>', '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5"/><path d="M5 4.5l-2 2M19 4.5l2 2"/>'),
+  kondom: svg('<rect x="4" y="6" width="16" height="13" rx="3"/>', '<rect x="4" y="6" width="16" height="13" rx="3"/><circle cx="12" cy="12.5" r="3.2"/><path d="M8 3.5h8"/>'),
+  napza: svg('<path d="M7 17l8-8 2 2-8 8H7z"/>', '<path d="M7 17l8-8 2 2-8 8H7z"/><path d="M14 6l4 4M16 4l4 4M5 19l-2 2"/><path d="M10.5 12.5l1 1"/>'),
+  baru: svg('<path d="M12 21c-4 0-6-3-6-6 3 0 6 2 6 6zM12 21c4 0 6-3 6-6-3 0-6 2-6 6z"/>', '<path d="M12 21V11"/><path d="M12 21c-4 0-6-3-6-6 3 0 6 2 6 6zM12 21c4 0 6-3 6-6-3 0-6 2-6 6z"/><path d="M12 11c0-3 2-6 5-7-.5 3-2 6-5 7zM12 11C12 8 10 5 7 4c.5 3 2 6 5 7z"/>'),
+  mulai: svg('<circle cx="12" cy="12" r="8.5"/>', '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5l5 3.5-5 3.5z"/>'),
+  obat: svg('<rect x="6" y="8" width="12" height="13" rx="2.5"/>', '<rect x="6" y="8" width="12" height="13" rx="2.5"/><rect x="5" y="3.5" width="14" height="4.5" rx="1.5"/><path d="M12 11.5v6M9 14.5h6"/>'),
+  kepatuhan: svg('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/>', '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/>'),
+  kembali: svg('<path d="M12 20s-7-4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 16 12 20 12 20z"/>', '<path d="M12 20s-7-4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 16 12 20 12 20z"/><path d="M3 4v4h4"/><path d="M3.5 8A8 8 0 0 1 11 3.5"/>'),
+  pindah: svg('<rect x="4" y="4" width="16" height="13" rx="3"/>', '<rect x="4" y="4" width="16" height="13" rx="3"/><path d="M4 11h16"/><circle cx="8" cy="14" r=".6"/><circle cx="16" cy="14" r=".6"/><path d="M7 17v3M17 17v3"/>'),
+  hamil: svg('<circle cx="13" cy="14.5" r="5"/>', '<circle cx="11" cy="5" r="2.2"/><path d="M10 8c-2 1-3 3.5-3 6v6"/><path d="M13 9.5a5 5 0 1 1-1 10"/><path d="M11 20h3"/>'),
+  lab: svg('<path d="M9 3h6v5l5 9a2.5 2.5 0 0 1-2.2 3.5H6.2A2.5 2.5 0 0 1 4 17l5-9z"/>', '<path d="M9 3h6M10 3v5l-6 9.2A2.3 2.3 0 0 0 6 20.5h12a2.3 2.3 0 0 0 2-3.3L14 8V3"/><path d="M7 14h10"/>'),
+  efek: svg('<rect x="9.5" y="2.5" width="5" height="14" rx="2.5"/>', '<path d="M14.5 13.5V5a2.5 2.5 0 0 0-5 0v8.5a4 4 0 1 0 5 0z"/><circle cx="12" cy="17" r="1.5"/><path d="M12 15.5V9"/>'),
+  tb: svg('<path d="M10 8c-3 0-6 4-6 9 0 2 1 3 3 3s3-1 3-3zM14 8c3 0 6 4 6 9 0 2-1 3-3 3s-3-1-3-3z"/>', '<path d="M12 3v8M12 11l-2 2M12 11l2 2"/><path d="M10 8c-3 0-6 4-6 9 0 2 1 3 3 3s3-1 3-3V8zM14 8c3 0 6 4 6 9 0 2-1 3-3 3s-3-1-3-3V8z"/>'),
+  jiwa: svg('<path d="M12 20s-7-4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 16 12 20 12 20z"/>', '<path d="M12 20s-7-4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 16 12 20 12 20z"/><path d="M8 12.5h2.2l1.3-2.5 1.6 4 1.2-1.5H16"/>'),
+  kualitas: svg('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>'),
+  chat: svg('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H10l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5z"/>', '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H10l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 9.5h7M8.5 12.5h4"/>'),
+  ai: svg('<path d="M12 3l1.8 4.6L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.9z"/>', '<path d="M12 3l1.8 4.6L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8zM5.5 16.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/>'),
+  komunitas: svg('<circle cx="12" cy="8" r="3.2"/>', '<circle cx="12" cy="8" r="3.2"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="5" cy="10" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M1.8 18a3.5 3.5 0 0 1 4-3.4M22.2 18a3.5 3.5 0 0 0-4-3.4"/>'),
+  konselor: svg('<path d="M12 13s-4-2.3-4-5.3A2.2 2.2 0 0 1 12 6.4a2.2 2.2 0 0 1 4 1.3C16 10.7 12 13 12 13z"/>', '<path d="M12 13s-4-2.3-4-5.3A2.2 2.2 0 0 1 12 6.4a2.2 2.2 0 0 1 4 1.3C16 10.7 12 13 12 13z"/><path d="M3 14l3.5-1.5c1-.4 2 0 2.6.8L10 15h4a1.5 1.5 0 0 1 0 3H9"/><path d="M21 14l-3.5-1.5c-1-.4-2 0-2.6.8"/><path d="M3 18.5l4 2h8l3-2"/>'),
+  edukasi: svg('<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/>', '<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>'),
+  poin: svg('<circle cx="12" cy="12" r="8.5"/>', '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5"/><path d="M12 9.5v5M10 12h4"/>'),
+  pencapaian: svg('<path d="M7 4h10v5a5 5 0 0 1-10 0z"/>', '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3M17 6h2.5a2.5 2.5 0 0 1-2.6 3"/><path d="M12 14v3M8.5 20.5h7M9.5 17h5l.5 3.5h-6z"/>'),
+  checkin: svg('<circle cx="12" cy="12" r="4.5"/>', '<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
+  privasi: svg('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/>', '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/>'),
+  layanan: svg('<path d="M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21z"/>', '<path d="M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21z"/><path d="M12 6.5v6M9 9.5h6"/>'),
+  dasbor: svg('<rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/>', '<rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/>'),
+  admin: svg('<circle cx="12" cy="12" r="3.5"/>', '<circle cx="12" cy="12" r="3"/><path d="M12 2.5l2 2.6 3.2-.6.6 3.2 2.7 1.9-1.6 2.9 1.6 2.9-2.7 1.9-.6 3.2-3.2-.6-2 2.6-2-2.6-3.2.6-.6-3.2-2.7-1.9L4.6 12 3 9.1l2.7-1.9.6-3.2 3.2.6z"/>'),
+  pasang: svg('<rect x="6" y="2.5" width="12" height="19" rx="3"/>', '<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 7v7M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/>'),
+  rohani: svg('<path d="M12 3c2 3 5 4.5 5 9a5 5 0 0 1-10 0c0-4.5 3-6 5-9z"/>', '<path d="M12 3c2 3 5 4.5 5 9a5 5 0 0 1-10 0c0-4.5 3-6 5-9z"/><path d="M12 21v-3M9.5 14.5c.5 1.5 1.5 2.3 2.5 2.3s2-.8 2.5-2.3"/>'),
+  produktif: svg('<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/>', '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2"/><path d="M3.5 12.5h17M11 12.5v2h2v-2"/>'),
+  psikolog: svg('<circle cx="12" cy="9" r="5"/>', '<path d="M7.5 20v-3.2A6.5 6.5 0 1 1 18 11.5c0 1.4-.6 2-1 2.5l.9 2.3-1.9.4V19h-3"/><path d="M10 8.5a2 2 0 0 1 4 0c0 1.5-2 1.5-2 3M12 13.5v.1"/>')
+};
+
+// Kategori warna: hangat dengan satu warna sejuk sebagai pembeda pemantauan.
+export const CAT = {
+  tes: "c-rose", cegah: "c-coral", obat: "c-plum", pantau: "c-sage", dukung: "c-amber", lain: "c-slate", staf: "c-ink"
+};
+
+FI.riwayat = FI.pencapaian;
+
+/** [kunci ikon, label, tautan, kategori] */
+export const GROUPS = [
+  ["Tes dan skrining", "tes", [["skrining", "Skrining risiko", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ims", "Cek IMS", "#/ims"], ["ajak", "Ajak tes", "#/ajak-tes"], ["riwayat", "Riwayat skrining", "#/riwayat"]]],
+  ["Pencegahan", "cegah", [["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["kondom", "Kondom & pelicin", "#/layanan/kondom"], ["napza", "Napza lebih aman", "#/napza"]]],
+  ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["obat", "Obat & stok", "#/obat"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
+  ["Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan"], ["efek", "Keluhan & efek samping", "#/efek"], ["tb", "Skrining TB", "#/tb"], ["jiwa", "Kesehatan jiwa", "#/srq"], ["kualitas", "Kualitas hidup", "#/kualitas"]]],
+  ["Dukungan", "dukung", [["chat", "Chat pendamping", "#/chat"], ["ai", "Tanya AI", "#/asisten"], ["komunitas", "Komunitas", "#/komunitas"], ["konselor", "Konselor & rohani", "#/dukungan"], ["layanan", "Cari layanan", "#/layanan"]]],
+  ["Lainnya", "lain", [["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["privasi", "Privasi & keamanan", "#/privasi"]]]
+];
+
+let n = 0;
+/** Satu tile fitur dengan ikon dan animasi masuk berurutan. */
+export function ftile(key, label, href, cat, { sub = "", badge = "", act = "" } = {}) {
+  const i = n++;
+  const tag = act ? `button type="button" data-act="${act}"` : `a href="${href}"`;
+  return `<${tag} class="ftile ${CAT[cat] || ""}" style="--i:${i % 24}" data-name="${label.toLowerCase()}">
+    <span class="fi">${FI[key] || ""}</span><span class="fl">${label}</span>${sub ? `<span class="fs">${sub}</span>` : ""}${badge ? `<span class="fb">${badge}</span>` : ""}</${act ? "button" : "a"}>`;
+}
+export const resetTiles = () => { n = 0; };
