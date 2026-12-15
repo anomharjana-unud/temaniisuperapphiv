@@ -40,8 +40,8 @@ export const APP = {
   // Tanya AI lewat Cloudflare Worker (server/ai-worker). Kunci API TIDAK disimpan di aplikasi.
   // Isi endpoint dengan alamat Worker Anda, mis. "https://temanii-ai.nama-akun.workers.dev". Kosong = mode FAQ saja.
   ai: {
-    endpoint: "ai: { endpoint: "https://temanii-ai.anomharjana.workers.dev", providerLabel: "Google Gemini", freeTierNotice: true },",
-    providerLabel: "Google Gemini",   // ditampilkan ke pengguna pada pemberitahuan privasi
-    freeTierNotice: true              // true bila memakai tingkat gratis Gemini (data bisa dipakai Google untuk peningkatan layanan)
-  }
+  endpoint: "https://temanii-ai.anomharjana.workers.dev",
+  providerLabel: "Google Gemini",
+  freeTierNotice: true
+}
 };
