@@ -10,7 +10,7 @@ import { ftile, resetTiles, GROUPS, CAT, FI } from "../features.js";
 import { isStandalone, showInstallChoice } from "../install.js";
 import { medState, doseCard, yesterdayPrompt, stockCard, doseHandlers, syncReminders } from "./parts.js";
 
-const tiles = () => { resetTiles(); return `<div class="fgrid" style="grid-template-columns:repeat(4,minmax(0,1fr))">${ftile("ai", "Tanya AI", "#/asisten", "dukung")}${ftile("poin", "Poin", "#/poin", "lain")}${ftile("komunitas", "Komunitas", "#/komunitas", "dukung")}${ftile("edukasi", "Edukasi", "#/edukasi", "lain")}</div>`; };
+const tiles = () => { resetTiles(); return `<div class="fgrid" style="grid-template-columns:repeat(4,minmax(0,1fr))">${ftile("premium", "Konsultasi", "#/premium", "tes")}${ftile("ai", "Tanya AI", "#/asisten", "dukung")}${ftile("komunitas", "Komunitas", "#/komunitas", "dukung")}${ftile("edukasi", "Edukasi", "#/edukasi", "lain")}</div>`; };
 
 export async function persona(p) {
   if (p.hivStatus === "baru") return "baru";

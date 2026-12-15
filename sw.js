@@ -1,9 +1,9 @@
 // Service worker: cache kerangka aplikasi agar bisa dibuka saat offline, dan menangani klik notifikasi.
-const CACHE = "temanii-v4.1"; // NAIKKAN setiap rilis agar aplikasi terpasang ikut diperbarui
+const CACHE = "temanii-v5.0"; // NAIKKAN setiap rilis agar aplikasi terpasang ikut diperbarui
 const SHELL = ["./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
   "icons/apple-touch-icon.png", "js/app.js", "js/config.js", "js/firebase.js", "js/ui.js", "js/util.js", "js/store.js", "js/defaults.js", "js/lock.js", "js/reminders.js",
-  "js/features.js", "js/install.js", "js/crypto.js", "js/chatdata.js", "js/chatmeta.js", "js/wachat.js", "js/session.js", "js/bg.js", "js/ai.js", "js/md.js", "js/media.js", "js/charts.js",
-  "js/screens/home.js", "js/screens/chat.js", "js/screens/support.js", "js/screens/assistant.js", "js/screens/read.js", "js/screens/history.js"];
+  "js/features.js", "js/install.js", "js/crypto.js", "js/chatdata.js", "js/chatmeta.js", "js/wachat.js", "js/session.js", "js/bg.js", "js/ai.js", "js/md.js", "js/media.js", "js/charts.js", "js/a11y.js", "js/help.js", "js/premium.js",
+  "js/screens/home.js", "js/screens/chat.js", "js/screens/support.js", "js/screens/assistant.js", "js/screens/read.js", "js/screens/history.js", "js/screens/premium.js", "js/screens/partner.js", "js/screens/adminpremium.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

@@ -17,12 +17,13 @@ const authErr = (e) => ({
 export function sambutan() {
   localStorage.setItem("t_seen", "1");
   return {
-    html: `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;background:var(--p-dark);min-height:100vh">
+    html: `<div style="position:relative;flex:1;display:flex;flex-direction:column;justify-content:flex-end;background:var(--p-dark);min-height:100vh;min-height:100dvh">
       <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff;padding:40px">
         <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="25" cy="32" r="16" fill="none" stroke="#F5B8C1" stroke-width="5"/><circle cx="39" cy="32" r="16" fill="none" stroke="#fff" stroke-width="5"/></svg>
         <span style="font-size:28px;font-weight:700">${APP.name}</span>
       </div>
-      <section role="dialog" aria-labelledby="sj" style="background:#fff;border-radius:28px 28px 0 0;padding:24px 22px 28px;display:flex;flex-direction:column;gap:16px">
+      <button type="button" class="icon-btn help-btn" data-help aria-label="Bantuan, tur, dan aksesibilitas" style="position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;background:rgba(255,255,255,.14);color:#fff;border-color:transparent">?</button>
+      <section role="dialog" aria-labelledby="sj" style="background:#fff;border-radius:28px 28px 0 0;padding:24px 22px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px">
         <h1 id="sj" style="margin:0;font-size:22px">Hai, selamat datang di ${APP.name}</h1>
         <p class="muted">${APP.name} membantu dan menemanimu mulai dari skrining risiko, mendukung kepatuhan pengobatan, sampai dukungan psikososial, untuk kualitas hidup yang baik secara fisik maupun rohani.</p>
         <div class="card soft" style="flex-direction:row;gap:12px">
@@ -32,6 +33,7 @@ export function sambutan() {
         </div>
         <a class="btn big" href="#/daftar">Oke, lanjut</a>
         <a class="btn ghost" href="#/masuk">Saya sudah punya akun</a>
+        <a class="small" href="#/mitra-daftar" style="text-align:center;font-weight:600;padding:8px">Tenaga kesehatan, klinik, atau komunitas? Daftar sebagai mitra</a>
       </section></div>`
   };
 }
@@ -106,7 +108,7 @@ export function daftar(ctx) {
               share: { adherence: st.c2, stock: st.c2, lab: false, symptoms: st.c2, screenings: false },
               communityName: randomCommunityName(), createdAt: Date.now(), lastSeen: Date.now()
             }, cred.user.uid);
-            await ctx.refresh(); ctx.go("#/profil");
+            await ctx.refresh(); ctx.go(localStorage.getItem("t_intent") === "mitra" ? "#/mitra-daftar" : "#/profil");
           } catch (e2) { err.textContent = authErr(e2); }
         };
       };

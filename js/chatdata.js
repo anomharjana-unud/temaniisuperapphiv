@@ -74,24 +74,29 @@ export const watchPrefs = (cb) => onSnapshot(prefsRef(), (s) => cb(s.exists() ? 
 export const hideForMe = (ids) => setDoc(prefsRef(), { hidden: Object.fromEntries(ids.map((i) => [i, 1])) }, { merge: true });
 export const setStar = (ids, on, conv) => setDoc(prefsRef(), { star: Object.fromEntries(ids.map((i) => [i, on ? conv : deleteField()])) }, { merge: true });
 
-// ---------- percakapan pengguna ↔ pendamping ----------
-const convCol = (u) => collection(db, "chats", u, "messages");
-const convMeta = (u) => doc(db, "chats", u);
+// ---------- percakapan pengguna ↔ pendamping, dan konsultasi berbayar ----------
+// u = uid pengguna (chat pendamping) atau "o:<orderId>:<uidPasien>" (chat konsultasi per pesanan).
+const H = (u) => { const m = /^o:([^:]+):(.+)$/.exec(u); return m ? { base: ["orders", m[1]], meta: ["orders", m[1], "chat", "meta"], owner: m[2], label: "consult:" + m[1], scope: { order: m[1] } } : { base: ["chats", u], meta: ["chats", u], owner: u, label: undefined, scope: { chat: u } }; };
+export const consultHandle = (orderId, patientUid) => `o:${orderId}:${patientUid}`;
+const convCol = (u) => collection(db, ...H(u).base, "messages");
+const convMeta = (u) => doc(db, ...H(u).meta);
+const msgRef = (u, id) => doc(db, ...H(u).base, "messages", id);
+const keyForMsg = (u, m) => chatKeyForMsg(H(u).owner, m, H(u).label);
 export function watchConversation(u, cb) {
   return onSnapshot(query(convCol(u), orderBy("at"), limitToLast(400)), { includeMetadataChanges: true }, (s) => cb(s.docs), (e) => { console.warn(e); cb([]); });
 }
 export async function decryptConversation(u, docs) {
-  return Promise.all(docs.map(async (d) => ({ ...(await decryptDoc(d, (m) => chatKeyForMsg(u, m))), pending: d.metadata.hasPendingWrites })));
+  return Promise.all(docs.map(async (d) => ({ ...(await decryptDoc(d, (m) => keyForMsg(u, m))), pending: d.metadata.hasPendingWrites })));
 }
 /** Kirim pesan. from = "user" | "pendamping"; peerUid = pendamping (bila user) atau user (bila pendamping). */
 export async function sendConversation(u, from, peerUid, msg, { priority = false, companionId = null } = {}) {
-  const k = await chatKeyForSend(u, peerUid, from === "user");
-  const media = await uploadFor(k.key, msg, { chat: u });
+  const h = H(u); const k = await chatKeyForSend(h.owner, peerUid, from === "user", h.label);
+  const media = await uploadFor(k.key, msg, h.scope);
   const { ct, iv } = await seal(k.key, payload(msg));
   const now = Date.now();
   await addDoc(convCol(u), { from, sender: uidNow(), at: now, ct, iv, ku: k.ku, kc: k.kc, cu: k.cu, type: typeOf(msg), ...(media ? { media } : {}), ...(priority ? { priority: true } : {}) });
   const pv = await seal(k.key, { p: previewOf(msg) });
-  const meta = { companionId: from === "user" ? companionId : uidNow(), lastAt: now, lastFrom: from, lastCt: pv.ct, lastIv: pv.iv, lastKu: k.ku, lastKc: k.kc, lastCu: k.cu,
+  const meta = { ...(h.scope.chat ? { companionId: from === "user" ? companionId : uidNow() } : {}), lastAt: now, lastFrom: from, lastCt: pv.ct, lastIv: pv.iv, lastKu: k.ku, lastKc: k.kc, lastCu: k.cu,
     [from === "user" ? "staffUnread" : "userUnread"]: increment(1), [from === "user" ? "userUnread" : "staffUnread"]: 0,
     [from === "user" ? "userReadAt" : "staffReadAt"]: now, [from === "user" ? "userTypingAt" : "staffTypingAt"]: 0 };
   if (priority) meta.priorityAt = now;
@@ -99,16 +104,16 @@ export async function sendConversation(u, from, peerUid, msg, { priority = false
 }
 export async function conversationPreview(u, meta) {
   if (!meta?.lastCt) return meta?.lastPreview || "";
-  try { const key = await chatKeyForMsg(u, { ku: meta.lastKu, kc: meta.lastKc, cu: meta.lastCu }); return (await open(key, meta.lastCt, meta.lastIv)).p; } catch { return "🔒 Pesan terenkripsi"; }
+  try { const key = await keyForMsg(u, { ku: meta.lastKu, kc: meta.lastKc, cu: meta.lastCu }); return (await open(key, meta.lastCt, meta.lastIv)).p; } catch { return "🔒 Pesan terenkripsi"; }
 }
-export const conversationMedia = async (u, m) => mediaUrl(await chatKeyForMsg(u, m.raw), m.raw.media, mimeOf(m));
-export const conversationKeyOf = (u, m) => () => chatKeyForMsg(u, m.raw);
-export const deleteConversationMsg = async (u, m) => { await updateDoc(doc(db, "chats", u, "messages", m.id), delFields()); if (m.raw.media) await deleteDoc(doc(db, "media", m.raw.media)).catch(() => {}); };
+export const conversationMedia = async (u, m) => mediaUrl(await keyForMsg(u, m.raw), m.raw.media, mimeOf(m));
+export const conversationKeyOf = (u, m) => () => keyForMsg(u, m.raw);
+export const deleteConversationMsg = async (u, m) => { await updateDoc(msgRef(u, m.id), delFields()); if (m.raw.media) await deleteDoc(doc(db, "media", m.raw.media)).catch(() => {}); };
 export async function editConversationMsg(u, m, text) {
-  const key = await chatKeyForMsg(u, m.raw); const { ct, iv } = await seal(key, payload({ text, reply: m.reply, fwd: m.fwd }));
-  await updateDoc(doc(db, "chats", u, "messages", m.id), { ct, iv, editedAt: Date.now() });
+  const key = await keyForMsg(u, m.raw); const { ct, iv } = await seal(key, payload({ text, reply: m.reply, fwd: m.fwd }));
+  await updateDoc(msgRef(u, m.id), { ct, iv, editedAt: Date.now() });
 }
-export const reactConversation = (u, m, e) => toggleReaction(doc(db, "chats", u, "messages", m.id), m, e);
+export const reactConversation = (u, m, e) => toggleReaction(msgRef(u, m.id), m, e);
 export const setConvTyping = (u, who, on) => setDoc(convMeta(u), { [who + "TypingAt"]: on ? Date.now() : 0 }, { merge: true }).catch(() => {});
 export const setConvDelivered = (u, who) => setDoc(convMeta(u), { [who + "DeliveredAt"]: Date.now() }, { merge: true }).catch(() => {});
 export const setConvPins = (u, ids) => setDoc(convMeta(u), { pins: ids.slice(0, 3) }, { merge: true });

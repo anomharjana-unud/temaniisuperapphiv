@@ -61,7 +61,8 @@ const rail = (active) => {
 export function page({ title, sub = "", back = "", nav = "", body = "", actions = "", bare = false }) {
   document.body.classList.toggle("has-nav", !!nav);
   const backBtn = back ? `<a class="icon-btn plain" href="${back}" aria-label="Kembali">${icon.back}</a>` : "";
-  const head = title === null ? "" : `<header class="top">${backBtn}<div class="flex1"><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>${actions ? `<div class="actions">${actions}</div>` : ""}</header>`;
+  const help = `<button type="button" class="icon-btn help-btn" data-help aria-label="Bantuan, tur, dan aksesibilitas"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.3 9.4a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.3-2.7 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.2" fill="currentColor"/></svg></button>`;
+  const head = title === null ? "" : `<header class="top">${backBtn}<div class="flex1"><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="actions">${actions}${help}</div></header>`;
   if (bare) return `${head}<main>${body}</main>`;
   return `<div class="shell">${rail(nav)}<div class="pane">${head}<main>${body}</main></div></div>${nav ? navBar(nav) : ""}`;
 }

@@ -102,6 +102,47 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
   - Di grup, kunci dibagikan otomatis ke anggota baru oleh anggota atau moderator yang sedang online.
   - Detail ada di `KEAMANAN.md` paket server.
 
+## Fitur versi 5
+
+### Panduan & bantuan di setiap halaman
+- Tombol **?** di kanan atas setiap halaman (juga di chat, dasbor pendamping/admin, dan halaman tamu) membuka:
+  - tips halaman itu;
+  - **tur terpandu** yang menyorot bagian penting langkah demi langkah;
+  - **Bacakan halaman** (suara, bahasa Indonesia);
+  - pengaturan cepat ukuran tulisan dan kontras.
+- Tur tampil otomatis **sekali** saat halaman dibuka pertama kali. Tur bisa dimatikan atau ditampilkan ulang di Tampilan & aksesibilitas.
+- Tombol bantuan sengaja diletakkan di kepala halaman, bukan melayang. Tombol melayang menutupi isi dan menu bawah di HP kecil.
+
+### Tampilan & aksesibilitas (`#/tampilan`)
+- **Ukuran tulisan**: 100%, 115%, 130%, 150%. Seluruh tampilan ikut menyesuaikan tanpa menggulir ke samping.
+- **Kontras tinggi** dan **kurangi gerakan**. Keduanya otomatis mengikuti pengaturan HP sampai diubah.
+- **Huruf mudah dibaca**, **teks tebal**, **tombol lebih besar**, **garis bawah tautan**.
+- **Baca layar** dengan kecepatan suara yang bisa diatur.
+- Fokus keyboard terlihat jelas. Sakelar dan kotak centang punya area sentuh minimal 44 px.
+
+### Tata letak rapi di semua ukuran
+- Kata tidak lagi terpotong di tengah. Kata bertanda hubung (mis. "berturut‑turut") dan rentang jam tetap utuh.
+- Tombol terakhir tidak lagi tertutup menu bawah di iPhone, karena area indikator home sudah diperhitungkan.
+- Kolom isian ≥16 px agar Safari tidak memperbesar halaman sendiri.
+- Diperiksa otomatis di lebar 320, 375, 390, 430, 768, dan 1280 px, termasuk tinggi layar Safari saat bilah alat tampil, serta pada tulisan 150%.
+
+### Layanan Premium (telekonsultasi berbayar)
+- **Pasien** (`#/premium`):
+  - Pilih layanan (chat atau tatap muka), lihat nakes **online** beserta profil, verifikasi, rating, dan ulasan, lalu **Pesan**. Bisa juga **Konsultasi cepat**, yang memilihkan nakes online terbaik.
+  - Nakes punya 3 menit untuk menerima. Bila tidak menerima atau menolak, pesanan **otomatis dialihkan** ke nakes online lain dengan layanan yang sama.
+  - Setelah diterima, pasien **bayar lewat Mayar** (QRIS, VA, e‑wallet). Lalu **chat konsultasi terenkripsi end‑to‑end** terbuka.
+  - Setelah selesai, pasien memberi **rating & ulasan**.
+- **Mitra** (`#/mitra-daftar`, `#/mitra`):
+  - Mendaftar sebagai **praktik mandiri** (dokter, dokter gigi, psikolog, perawat, bidan, apoteker, ahli gizi, fisioterapis, konselor) atau **institusi** (klinik, RS, puskesmas, lab, apotek, komunitas, LSM/yayasan). Isiannya sesuai jenis: STR/SIP/SIPP/SIPA, NIB, izin fasyankes, NPWP, akta, penanggung jawab.
+  - Dokumen **dienkripsi** untuk admin. Mitra juga mengisi usulan layanan dan tarif, serta rekening.
+  - Dasbor berisi: Online/Offline, pesanan masuk (berbunyi), layanan, profil, dan keuangan (saldo, transaksi, tarik saldo).
+- **Admin**:
+  - **Mitra Premium**: verifikasi, buka dokumen, setujui dengan tarif akhir, minta perbaikan, atau nonaktifkan.
+  - **Layanan & tarif**: katalog dan tarif standar, tinjau usulan layanan mitra.
+  - **Keuangan**: ringkasan, pengaturan potongan, minimal penarikan, dan biaya transfer; penarikan menunggu transfer; refund; unduh CSV.
+- Bagi hasil **5%** dari tarif yang disetujui. Penarikan minimal **Rp100.000**, dan biaya transfer ditanggung mitra (semua bisa diatur admin).
+- Status "lunas" hanya ditulis Worker setelah memeriksa Mayar. Cara pasangnya ada di `ai-worker/PANDUAN-PREMIUM.md`.
+
 ## Fitur versi 4
 
 ### Tanya AI cloud (Gemini gratis, bisa ganti Claude/OpenAI)
@@ -153,7 +194,7 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 
 ## Merilis versi baru (agar aplikasi terpasang ikut diperbarui)
 
-1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v4.1` → `temanii-v4.2`. Langkah ini yang memicu pembaruan di HP.
+1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v5.0` → `temanii-v5.1`. Langkah ini yang memicu pembaruan di HP.
 2. Commit dan push. GitHub Pages butuh hingga ±10 menit untuk menyebarkan file baru.
 3. Di HP pengguna, aplikasi memeriksa versi baru setiap kali dibuka atau kembali aktif, dan setiap 30 menit. Bila ada, muncul bilah **"Versi baru Temanii sudah siap · Muat ulang"**. Jika diabaikan, versi baru tetap terpakai saat aplikasi dibuka berikutnya.
 4. Nama, ikon, dan warna di `manifest.webmanifest` diperbarui oleh sistem HP sendiri. Di Android bisa butuh hingga sehari; di iPhone baru berubah setelah aplikasi dipasang ulang.

@@ -68,7 +68,7 @@ async function reader(ctx, kind, id) {
 }
 function guestFrame(body) {
   document.body.classList.remove("has-nav");
-  return `<div class="guest"><header class="guest-h"><a href="#/sambutan" class="guest-brand">${logoSvg(28)}<b>Temanii</b></a><a class="btn sm ghost" href="#/masuk">Masuk</a></header><main>${body}</main></div>`;
+  return `<div class="guest"><header class="guest-h"><a href="#/sambutan" class="guest-brand">${logoSvg(28)}<b>Temanii</b></a><span class="row" style="gap:6px"><button type="button" class="icon-btn help-btn" data-help aria-label="Bantuan & aksesibilitas">?</button><a class="btn sm ghost" href="#/masuk">Masuk</a></span></header><main>${body}</main></div>`;
 }
 const joinCta = () => `<section class="card hero" style="gap:8px"><span class="label">TEMANII</span><span class="big">Teman sehatmu, setiap hari</span>
   <span class="note">Info HIV & IMS yang akurat, pengingat obat, skrining, dan pendamping. Cukup pakai nama samaran, rahasiamu terjaga.</span>

@@ -20,8 +20,8 @@ export const onChange = (f) => { state.listeners.add(f); return () => state.list
 /** Layar chat yang sedang dibuka (uid dampingan, atau uid sendiri untuk pengguna); pesan di sana tidak dibunyikan. */
 export const setViewing = (u) => { state.viewing = u; };
 
-function beep() {
-  if (!soundSetting.on) return;
+export function beep(force = false) {
+  if (!soundSetting.on && !force) return;
   try {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     const ac = new A(); const t = ac.currentTime;
@@ -38,6 +38,13 @@ async function systemNotify(priority) {
   // Judul dan isi netral: tidak menyebut HIV, pendamping, atau isi pesan.
   if (!document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
   const opts = { body: priority ? "Ada catatan penting baru." : "Ada catatan baru.", icon: "icons/icon-192.png", tag: "catatan-pesan", renotify: true, data: { url: state.mode === "staff" ? "#/staf/pesan" : "#/chat" } };
+  try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) reg.showNotification(APP.disguiseName, opts); else new Notification(APP.disguiseName, opts); } catch { /* abaikan */ }
+}
+
+/** Notifikasi netral (tanpa isi sensitif), misalnya pesanan baru untuk mitra. */
+export async function notifyNeutral(body, url) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const opts = { body, icon: "icons/icon-192.png", tag: "catatan-umum", renotify: true, data: { url } };
   try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) reg.showNotification(APP.disguiseName, opts); else new Notification(APP.disguiseName, opts); } catch { /* abaikan */ }
 }
 

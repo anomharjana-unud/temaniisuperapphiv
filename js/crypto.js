@@ -134,16 +134,31 @@ export async function openBytes(key, ct, iv) { return new Uint8Array(await subtl
 // ---------- chat pengguna ↔ pendamping ----------
 // Label HKDF memuat uid pengguna (pemilik percakapan) agar kunci khas per percakapan.
 /** Kunci untuk MENULIS ke percakapan milik userUid dengan lawan peerUid. Mengembalikan {key, ku, kc, cu}. */
-export async function chatKeyForSend(userUid, peerUid, iAmUser) {
+export async function chatKeyForSend(userUid, peerUid, iAmUser, label = "chat:" + userUid) {
   const mine = myKeyId(); const peer = await peerPub(peerUid); if (!peer) throw new Error("no-peer-key");
-  const key = await derive(mine, peerUid, peer.id, "chat:" + userUid);
+  const key = await derive(mine, peerUid, peer.id, label);
   return iAmUser ? { key, ku: mine, kc: peer.id, cu: peerUid } : { key, ku: peer.id, kc: mine, cu: uidSelf() };
 }
 /** Kunci untuk MEMBACA pesan m di percakapan milik userUid. */
-export async function chatKeyForMsg(userUid, m) {
+export async function chatKeyForMsg(userUid, m, label = "chat:" + userUid) {
   const iAmUser = S.uid === userUid;
   const myId = iAmUser ? m.ku : m.kc; const peerUid = iAmUser ? m.cu : userUid; const peerId = iAmUser ? m.kc : m.ku;
-  return derive(myId, peerUid, peerId, "chat:" + userUid);
+  return derive(myId, peerUid, peerId, label);
+}
+
+// ---------- kunci dokumen (dokumen verifikasi mitra) ----------
+/** Bungkus kunci acak `raw` untuk pengguna peerUid (ECDH + HKDF). Bisa untuk diri sendiri (peerUid = saya). */
+export async function wrapKeyFor(peerUid, label, raw) {
+  const mine = myKeyId(); if (!mine) throw new Error("no-private-key");
+  const peer = peerUid === S.uid ? { id: mine } : await peerPub(peerUid); if (!peer) throw new Error("no-peer-key");
+  const k = await derive(mine, peerUid, peer.id, label);
+  const { ct, iv } = await seal(k, { k: b64(raw) });
+  return { ct, iv, kid: mine, pkid: peer.id };
+}
+/** Buka kunci yang dibungkus pemilik ownerUid untuk saya (w dari wrapKeyFor). */
+export async function unwrapKey(ownerUid, w, label) {
+  const k = await derive(w.pkid, ownerUid, w.kid, label);
+  return unb64((await open(k, w.ct, w.iv)).k);
 }
 const uidSelf = () => S.uid;
 

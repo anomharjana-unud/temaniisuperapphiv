@@ -1,4 +1,6 @@
 // Titik masuk: autentikasi, router, dan penjaga alur.
+import { bindHelp, maybeAutoTour, closeTour } from "./help.js";
+import { applyA11y } from "./a11y.js";
 import { APP } from "./config.js";
 import { auth, configured, onAuthStateChanged } from "./firebase.js";
 import { getProfile, touch, setContext } from "./store.js";
@@ -27,17 +29,21 @@ const R = {
   komunitas: ["chat", "komunitas"], ruang: ["chat", "ruang"], post: ["chat", "komunitas"],
   pesan: ["chat", "pesan", { staff: true }],
   checkin: ["engage", "checkin"], poin: ["engage", "poin"], pencapaian: ["engage", "pencapaian"],
-  layanan: ["services", "layanan"], privasi: ["settings", "privasi"], akses: ["settings", "akses"],
+  layanan: ["services", "layanan"], privasi: ["settings", "privasi"], akses: ["settings", "akses"], tampilan: ["settings", "tampilan", { any: true }],
   staf: ["staff", "dasbor", { staff: true }], dampingan: ["staff", "dampingan", { staff: true }],
   admin: ["admin", "admin", { admin: true }],
+  premium: ["premium", "premium"], nakes: ["premium", "nakes"], pesanan: ["premium", "pesanan"], konsultasi: ["premium", "konsultasi"],
+  mitra: ["partner", "mitra"], "mitra-daftar": ["partner", "mitraDaftar", { any: true }],
   baca: ["read", "baca", { any: true }], info: ["read", "info", { any: true }], riwayat: ["history", "riwayat"]
 };
 
 export const ctx = {
-  user: null, profile: null, cleanup: [],
+  user: null, profile: null, partner: null, cleanup: [],
   go: (h) => { if (location.hash === h) route(); else location.hash = h; },
   async refresh() {
     setUid(ctx.user?.uid || null); ctx.profile = ctx.user ? await getProfile(ctx.user.uid) : null; setContext(ctx.profile); if (ctx.user) await loadLocalKeys(ctx.user.uid).catch(() => {}); startChatWatch(ctx.user ? ctx.profile : null);
+    ctx.partner = ctx.user ? await import("./premium.js").then((m) => m.getPartner(ctx.user.uid)).catch(() => null) : null;
+    import("./screens/partner.js").then((m) => (ctx.partner?.status === "approved" ? m.startIncomingWatch() : m.stopIncomingWatch())).catch(() => {});
     document.body.classList.toggle("authed", !!(ctx.user && ctx.profile));
     setRailExtra(ctx.isStaff ? [["#/staf", "Dasbor pendamping"], ...(ctx.isAdmin ? [["#/admin", "Panel admin"]] : [])] : []);
     return ctx.profile;
@@ -47,6 +53,8 @@ export const ctx = {
 };
 
 let root = $("#app");
+bindHelp(); applyA11y();
+["(prefers-reduced-motion: reduce)", "(prefers-contrast: more)"].forEach((q) => matchMedia(q).addEventListener?.("change", () => applyA11y()));
 let ready = false;
 
 function homeFor(p) {
@@ -54,6 +62,8 @@ function homeFor(p) {
   if (!p) return "#/profil";
   if (p.role === "admin") return "#/admin";
   if (p.role === "pendamping") return "#/staf";
+  // akun mitra tidak wajib mengisi profil pasien
+  if (!p.birthDate && (ctx.partner || localStorage.getItem("t_intent") === "mitra")) return ctx.partner && ctx.partner.status !== "draft" ? "#/mitra" : "#/mitra-daftar";
   if (!p.birthDate) return "#/profil";
   if (!p.hivStatus) return "#/status";
   return "#/beranda";
@@ -62,7 +72,7 @@ function homeFor(p) {
 let seq = 0;
 async function route() {
   if (!ready) return;
-  const my = ++seq;
+  const my = ++seq; closeTour(); document.querySelector(".help-sheet")?.remove();
   ctx.cleanup.forEach((f) => { try { f(); } catch {} }); ctx.cleanup = [];
   let [seg = "", ...params] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map(decodeURIComponent);
   if (seg === "staf" && params[0] === "pesan") { seg = "pesan"; params = params.slice(1); } // kotak masuk pendamping
@@ -71,7 +81,9 @@ async function route() {
   const [mod, fn, opt = {}] = def;
   if (!ctx.user && !opt.public && !opt.any) { ctx.go("#/masuk"); return; }
   if (ctx.user && opt.public) { ctx.go(homeFor(ctx.profile)); return; }
-  if (ctx.user && !ctx.isStaff && !["profil", "status", "privasi", "undangan"].includes(seg)) {
+  const partnerMode = !!(ctx.partner || localStorage.getItem("t_intent") === "mitra") && !ctx.profile?.birthDate;
+  if (ctx.user && !ctx.isStaff && !["profil", "status", "privasi", "undangan"].includes(seg)
+    && !(partnerMode && ["mitra", "mitra-daftar", "konsultasi", "pesanan", "tampilan", "nakes", "premium", "baca", "info"].includes(seg))) {
     const need = homeFor(ctx.profile);
     if (need === "#/profil" || need === "#/status") { if (location.hash !== need) { ctx.go(need); return; } }
   }
@@ -91,6 +103,7 @@ async function route() {
     labelTables(root);
     applyBadges(root);
     firstPaint();
+    maybeAutoTour();
     if (!params.length || s.scrollTop !== false) window.scrollTo(0, 0);
   } catch (e) {
     console.error(e); firstPaint();
@@ -99,6 +112,20 @@ async function route() {
 }
 
 // Tabel menjadi kartu di layar sempit: setiap sel diberi label kolomnya.
+// Kata bertanda hubung ("berturut-turut", "HIV-mu") dan rentang jam tidak dipatahkan di akhir baris.
+const NB_HY = /([\p{L}\p{N}])-(?=[\p{L}\p{N}])/gu, NB_RANGE = /(\d)\s?[–-]\s?(\d)/g;
+function keepWords(root) {
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("input,textarea,select,option,optgroup,datalist,script,style,code,[contenteditable],.bub,a[href^=http]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  for (let n; (n = tw.nextNode());) {
+    const t = n.textContent; if (t.indexOf("-") < 0 && t.indexOf("–") < 0) continue;
+    const v = t.replace(NB_RANGE, "$1\u2060–\u2060$2").replace(NB_HY, "$1\u2011");
+    if (v !== t) n.textContent = v;
+  }
+}
+let kwT = 0;
+new MutationObserver(() => { clearTimeout(kwT); kwT = setTimeout(() => { const a = document.getElementById("app"); if (a) keepWords(a); document.querySelectorAll(".modal,.tour").forEach(keepWords); }, 40); })
+  .observe(document.body, { childList: true, subtree: true });
+
 function labelTables(r) {
   r.querySelectorAll("table.t").forEach((t) => {
     const heads = [...t.querySelectorAll("thead th")].map((th) => th.textContent.trim());

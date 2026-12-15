@@ -137,8 +137,11 @@ async function crud(ctx, cols, active, title, intro = "") {
     }); } };
 }
 
-export async function admin(ctx, [tab = "moderasi"]) {
+export async function admin(ctx, [tab = "moderasi", ...rest]) {
   ctx.refreshRoute = () => ctx.go(location.hash);
+  if (tab === "mitra") return (await import("./adminpremium.js")).mitraAdmin(ctx, rest[0]);
+  if (tab === "tarif") return (await import("./adminpremium.js")).tarifAdmin(ctx);
+  if (tab === "keuangan") return (await import("./adminpremium.js")).keuanganAdmin(ctx);
   if (tab === "sorotan") return crud(ctx, ["highlights"], "a-sorotan", "Sorotan beranda", "Kartu info & tips yang berputar di beranda pengguna. Bisa berisi gambar, video YouTube, atau tautan Instagram/TikTok. Materi tampil setelah disimpan, jadi telaah dulu bersama tim klinis.");
   if (tab === "konten") return crud(ctx, ["content", "quiz", "faq", "rooms", "qol"], "a-konten", "Konten", "Materi edukasi bisa dibagikan pengguna lewat tautan publik (terbaca tanpa masuk). Semua konten tampil setelah disimpan. Pastikan sudah ditelaah tim klinis.");
   if (tab === "layanan") return crud(ctx, ["services"], "a-layanan", "Direktori layanan", "Ganti semua data contoh bertanda [ ] dengan layanan nyata yang sudah dikonfirmasi.");

@@ -50,15 +50,20 @@ export const CAT = {
 };
 
 FI.riwayat = FI.pencapaian;
+FI.premium = svg('<circle cx="17.5" cy="15.5" r="2.5"/>', '<path d="M6 3.5H5a1.5 1.5 0 0 0-1.5 1.5v4a4.5 4.5 0 0 0 9 0V5A1.5 1.5 0 0 0 11 3.5h-1"/><path d="M8 13.5v1.5a5 5 0 0 0 10 0v-2"/><circle cx="18" cy="11" r="2"/>');
+FI.mitra = svg('<rect x="4" y="7" width="16" height="12" rx="2.5"/>', '<rect x="4" y="7" width="16" height="12" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M12 10.5v5M9.5 13h5"/>');
+FI.pesanan = svg('<rect x="5" y="3.5" width="14" height="17" rx="2.5"/>', '<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>');
+FI.tampilan = svg('<circle cx="12" cy="12" r="9"/>', '<circle cx="12" cy="12" r="9"/><path d="M7.5 16l3-8h1l3 8M8.6 13.2h4.8"/><path d="M16 11.5v4.5"/><circle cx="16" cy="9.6" r=".6"/>');
 
 /** [kunci ikon, label, tautan, kategori] */
 export const GROUPS = [
+  ["Layanan Premium", "dukung", [["premium", "Konsultasi nakes", "#/premium"], ["pesanan", "Pesananku", "#/pesanan"], ["mitra", "Jadi mitra / dasbor mitra", "#/mitra"]]],
   ["Tes dan skrining", "tes", [["skrining", "Skrining risiko", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ims", "Cek IMS", "#/ims"], ["ajak", "Ajak tes", "#/ajak-tes"], ["riwayat", "Riwayat skrining", "#/riwayat"]]],
   ["Pencegahan", "cegah", [["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["kondom", "Kondom & pelicin", "#/layanan/kondom"], ["napza", "Napza lebih aman", "#/napza"]]],
   ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["obat", "Obat & stok", "#/obat"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
   ["Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan"], ["efek", "Keluhan & efek samping", "#/efek"], ["tb", "Skrining TB", "#/tb"], ["jiwa", "Kesehatan jiwa", "#/srq"], ["kualitas", "Kualitas hidup", "#/kualitas"]]],
   ["Dukungan", "dukung", [["chat", "Chat pendamping", "#/chat"], ["ai", "Tanya AI", "#/asisten"], ["komunitas", "Komunitas", "#/komunitas"], ["konselor", "Konselor & rohani", "#/dukungan"], ["layanan", "Cari layanan", "#/layanan"]]],
-  ["Lainnya", "lain", [["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["privasi", "Privasi & keamanan", "#/privasi"]]]
+  ["Lainnya", "lain", [["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["privasi", "Privasi & keamanan", "#/privasi"], ["tampilan", "Tampilan & aksesibilitas", "#/tampilan"]]]
 ];
 
 let n = 0;

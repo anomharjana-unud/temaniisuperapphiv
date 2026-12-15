@@ -65,6 +65,13 @@
   <noscript><p style="padding:24px">Aplikasi ini memerlukan JavaScript.</p></noscript>
   <script>
     // Tangkap tawaran pemasangan sedini mungkin (bisa muncul sebelum modul aplikasi termuat).
+    // Pengaturan aksesibilitas diterapkan sebelum tampilan pertama (tanpa kedip).
+    try { var A = JSON.parse(localStorage.getItem("t_a11y") || "{}"), H = document.documentElement, mq = function (q) { return matchMedia(q).matches; };
+      if (A.scale && A.scale != 1) H.style.zoom = A.scale;
+      if (A.contrast === true || (A.contrast == null && mq("(prefers-contrast: more)"))) H.className += " a-contrast a-underline";
+      if (A.still === true || (A.still == null && mq("(prefers-reduced-motion: reduce)"))) H.className += " a-still";
+      ["readable", "bold", "big", "underline"].forEach(function (k) { if (A[k]) H.className += " a-" + k; });
+    } catch (e) {}
     window.__bip = null;
     window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__bip = e; document.dispatchEvent(new Event("bip")); });
     // Layar pembuka: minimal 2,2 detik (0,6 detik bila gerak dikurangi), ketuk untuk lewati.
