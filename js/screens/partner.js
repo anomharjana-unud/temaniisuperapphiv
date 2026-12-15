@@ -254,6 +254,9 @@ export async function mitra(ctx, [tab = ""]) {
     ctx.cleanup.push(P.watchProvider(me(), (x) => { if (x) prov = x; }));
     const t = setInterval(() => r.querySelectorAll("[data-left]").forEach((el) => { const left = Math.max(0, Math.ceil((+el.dataset.left - Date.now()) / 1000)); const b = el.querySelector("b"); if (b) b.textContent = `Sisa ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; if (!left) re(); }), 1000);
     ctx.cleanup.push(() => clearInterval(t));
+    // pesanan yang menunggu pembayaran pasien: cek status ke Mayar tiap 60 detik selama dasbor terbuka
+    const tp = setInterval(() => { if (document.hidden) return; orders.filter((o) => o.status === "accepted" && o.pay?.id).slice(0, 3).forEach((o) => P.payCheck(o.id).catch(() => {})); }, 60000);
+    ctx.cleanup.push(() => clearInterval(tp));
     r.addEventListener("submit", async (e) => {
       e.preventDefault(); const f = e.target, v = formVals(f);
       if (f.dataset.f === "prof") { await updateDoc(doc(db, "providers", me()), { bio: v.bio.slice(0, 1500), years: v.years, langs: v.langs.slice(0, 120), schedule: v.schedule.slice(0, 160), city: v.city.slice(0, 60) }); prov = { ...prov, ...v }; toast("Profil disimpan."); }

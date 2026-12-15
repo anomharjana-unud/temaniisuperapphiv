@@ -149,7 +149,7 @@ export async function pesanan(ctx, [id]) {
       o = x; if (!o) { r.innerHTML = page({ title: "Pesanan tidak ditemukan", back: "#/pesanan", body: "" }); return; }
       if (o.providerId !== provId) { provId = o.providerId; stopProv?.(); stopProv = P.watchProvider(provId, (p) => { prov = p; re(); }); ctx.cleanup.push(() => stopProv?.()); }
       re(); await guard();
-      if (o.status === "accepted" && o.userId === me() && o.pay?.id && !busy) check(true);
+      if (o.status === "accepted" && o.pay?.id && !busy) check(true);
     }));
     // pengalihan otomatis: hanya dijalankan perangkat pasien
     async function guard() {
@@ -161,6 +161,8 @@ export async function pesanan(ctx, [id]) {
       }
     }
     const t = setInterval(() => { if (o?.status === "requested") { re(); guard(); } }, 1000); ctx.cleanup.push(() => clearInterval(t));
+    // menunggu pembayaran: cek ke Mayar tiap 20 detik selama halaman terbuka (pasien maupun nakes)
+    const tp = setInterval(() => { if (!document.hidden && o?.status === "accepted" && o.pay?.id && !busy) check(true); }, 20000); ctx.cleanup.push(() => clearInterval(tp));
     const vis = () => { if (!document.hidden && o?.status === "accepted" && o.pay?.id) check(true); };
     document.addEventListener("visibilitychange", vis); ctx.cleanup.push(() => document.removeEventListener("visibilitychange", vis));
     async function check(silent) {
@@ -188,7 +190,9 @@ async function pesananList(ctx) {
     ${orders.map((o) => `<a class="card link" href="#/pesanan/${esc(o.id)}" style="gap:4px"><div class="between"><b>${esc(o.svcName)}</b><b class="nowrap">${P.rp(o.price)}</b></div>
       <span class="small"><span class="ostat s-${o.status}">${P.STATUS_LABEL[o.status] || o.status}</span> · ${new Date(o.createdAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span></a>`).join("") ||
       `<div class="card soft"><b>Belum ada pesanan.</b><a class="btn" href="#/premium">Cari nakes</a></div>`}` });
-  return { html: render(), mount(r) { ctx.cleanup.push(P.watchMyOrders((x) => { orders = x; r.innerHTML = render(); })); } };
+  let checked = false;
+  return { html: render(), mount(r) { ctx.cleanup.push(P.watchMyOrders((x) => { orders = x; r.innerHTML = render();
+    if (!checked) { checked = true; x.filter((o) => o.status === "accepted" && o.pay?.id).slice(0, 5).forEach((o) => P.payCheck(o.id).catch(() => {})); } })); } };
 }
 
 // ================= Chat konsultasi (pasien & nakes) =================
