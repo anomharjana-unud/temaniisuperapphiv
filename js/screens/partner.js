@@ -79,7 +79,8 @@ export async function mitraDaftar(ctx, [step]) {
   if (!pt.type) s = 0;
   const save = async (patch) => {
     pt = { ...pt, ...patch, status: patch.status || (pt.status === "rejected" ? "draft" : pt.status || "draft") };
-    await P.savePartner({ ...patch, type: pt.type, kind: pt.kind, status: pt.status, createdAt: pt.createdAt || Date.now() });
+    pt.createdAt = pt.createdAt || Date.now();
+    await P.savePartner({ ...patch, type: pt.type, kind: pt.kind, status: pt.status, createdAt: pt.createdAt });
     ctx.partner = { ...pt }; // router: akun mitra tidak wajib profil pasien
   };
   const go = (n) => { s = n; try { localStorage.setItem("t_mstep", n); } catch {} };
@@ -129,10 +130,10 @@ export async function mitraDaftar(ctx, [step]) {
           pt.type = v.type; pt.kind = v.kind; await save({ type: v.type, kind: v.kind, agree: null }); go(1); }
         if (n === 1) { await save(pt.type === "institusi" ? { legal: v } : { identity: v }); go(2); }
         if (n === 4) { if (!/^\d{6,20}$/.test(v.number.replace(/[\s-]/g, ""))) return toast("Nomor rekening hanya angka."); await save({ bank: { ...v, number: v.number.replace(/[\s-]/g, "") } }); go(5); }
-        if (n === 5) { if (checkMissing(pt).length) return; await save({ status: "review", submittedAt: Date.now(), agree: { all: true, at: Date.now() }, note: pt.note || "" }); try { localStorage.removeItem("t_mstep"); localStorage.removeItem("t_intent"); } catch {}
+        if (n === 5) { if (checkMissing(pt).length) return; await save({ status: "review", submittedAt: Date.now(), agree: { all: true, at: Date.now() } }); try { localStorage.removeItem("t_mstep"); localStorage.removeItem("t_intent"); } catch {}
           toast("Pendaftaran terkirim. Admin akan meninjau dalam 1–3 hari kerja."); ctx.go("#/mitra"); return; }
         re();
-      } catch (err) { console.warn(err); toast("Gagal menyimpan. Periksa koneksi lalu coba lagi."); }
+      } catch (err) { console.warn(err); toast(saveError(err), 6000); }
     });
     r.addEventListener("change", async (e) => {
       const inp = e.target.closest("[data-doc]"); if (!inp?.files?.[0]) return;
@@ -156,6 +157,14 @@ export async function mitraDaftar(ctx, [step]) {
       }
     });
   } };
+}
+/** Pesan galat yang menjelaskan penyebabnya (bukan selalu "periksa koneksi"). */
+export function saveError(err) {
+  const c = String(err?.code || err?.message || "");
+  if (/permission/.test(c)) return "Ditolak server (aturan keamanan). Minta admin memastikan firestore.rules terbaru sudah di-Publish. Kode: " + c;
+  if (/unavailable|network|offline/i.test(c)) return "Tidak ada koneksi internet. Coba lagi setelah tersambung.";
+  if (/too large|INVALID_ARGUMENT|exceeds/i.test(c)) return "Data terlalu besar. Kecilkan foto dokumen lalu coba lagi.";
+  return "Gagal menyimpan (" + (c || "tidak diketahui") + "). Coba lagi.";
 }
 function checkMissing(pt) {
   const m = [];
