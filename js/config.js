@@ -7,11 +7,11 @@
 //    Nilai ini memang dimuat di browser (bukan rahasia). Keamanan data dijaga oleh
 //    firestore.rules di paket server, bukan oleh kerahasiaan nilai ini.
 export const firebaseConfig = {
-  apiKey: "GANTI_DENGAN_API_KEY",
-  authDomain: "GANTI-PROJECT-ID.firebaseapp.com",
-  projectId: "GANTI-PROJECT-ID",
-  appId: "GANTI_DENGAN_APP_ID",
-  messagingSenderId: "GANTI_DENGAN_SENDER_ID"
+  apiKey: "AIzaSyBHyiD3IjgNFfA8wEzbsQFsUo7u6aqZT3k",
+  authDomain: "temanii-app.firebaseapp.com",
+  projectId: "temanii-app",
+  appId: "1:951903349850:web:edfd05a1c40ead03697c63",
+  messagingSenderId: "951903349850"
 };
 
 // 2) Pengaturan aplikasi.
