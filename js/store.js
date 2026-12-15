@@ -140,6 +140,9 @@ export async function deleteAllMyData() {
     for (const d of (await getDocs(query(collection(db, col), where("uid", "==", u)))).docs) await deleteDoc(d.ref).catch(() => {});
   await deleteDoc(doc(db, "stats", u)).catch(() => {});
   await deleteDoc(chatMeta(u)).catch(() => {});
+  // foto terenkripsi milik sendiri, serta keanggotaan & kunci grup komunitas
+  for (const d of (await getDocs(query(collection(db, "media"), where("owner", "==", u))).catch(() => ({ docs: [] }))).docs) await deleteDoc(d.ref).catch(() => {});
+  for (const r of await listRooms().catch(() => [])) { await deleteDoc(doc(db, "rooms", r.id, "keys", u)).catch(() => {}); await deleteDoc(doc(db, "rooms", r.id, "members", u)).catch(() => {}); }
   await deleteDoc(U(u));
 }
 export async function exportMyData() {

@@ -1,25 +1,32 @@
 // Dasbor pendamping (layar lebar): tanda risiko, dampingan, permintaan, verifikasi poin, kode pendamping, dan detail dampingan.
 import { APP } from "../config.js";
+import { endSession } from "../session.js";
 import { auth, signOut } from "../firebase.js";
 import { db, doc, collection, query, where, setDoc, updateDoc, addDoc, list, sortBy, getProfile, getMed, listDoses, listItems, addItem, sendMessage, watchMessages, logAccess, uid, listMyChats, markChatRead } from "../store.js";
-import { esc, onAct, toast, modal, $ } from "../ui.js";
+import { esc, onAct, toast, modal, $, logoSvg } from "../ui.js";
 import { adherence, missedInARow, stockDays, ago, fmtDate, fmtShort, ymd, fmtTime } from "../util.js";
 import { POINT_ACTIONS } from "../defaults.js";
 import { forgetPin } from "../lock.js";
-import { chats as chatState, onChange, setViewing } from "../chatmeta.js";
+import { conversationPreview } from "../chatdata.js";
+import { staffBackground } from "../bg.js";
+import { chats as chatState, onChange, setViewing, unread as unreadTotal } from "../chatmeta.js";
 
-export function staffShell(ctx, active, title, body, sub = "") {
+export function staffFrame(ctx, active, inner, cls = "") {
   document.body.classList.remove("has-nav");
-  const L = [["#/staf", "Hari ini", "hari"], ["#/staf/semua", "Semua dampingan", "semua"], ["#/staf/permintaan", "Permintaan", "permintaan"], ["#/staf/poin", "Verifikasi Poin Sehat", "poin"], ["#/staf/kode", "Kode pendamping", "kode"]];
+  const L = [["#/staf", "Hari ini", "hari"], ["#/staf/pesan", "Pesan", "pesan"], ["#/staf/semua", "Semua dampingan", "semua"], ["#/staf/permintaan", "Permintaan", "permintaan"], ["#/staf/poin", "Verifikasi Poin Sehat", "poin"], ["#/staf/kode", "Kode pendamping", "kode"], ["#/komunitas", "Komunitas (moderasi)", "komunitas"]];
   const A = ctx.isAdmin ? [["#/admin", "Admin: moderasi", "a-moderasi"], ["#/admin/pengguna", "Admin: pengguna", "a-pengguna"], ["#/admin/konten", "Admin: konten", "a-konten"], ["#/admin/layanan", "Admin: layanan", "a-layanan"], ["#/admin/hadiah", "Admin: hadiah", "a-hadiah"], ["#/admin/laporan", "Laporan Dinkes", "a-laporan"]] : [];
-  return `<div class="staff"><aside><div class="row" style="padding-bottom:16px"><div class="logo-mark" style="transform:scale(.6);margin:-10px"></div><span><b>${APP.name}</b><br><span class="tiny" style="color:var(--accent-dark)">${ctx.isAdmin ? "Admin" : "Dasbor pendamping"}</span></span></div>
+  const cur = [...L, ...A].find(([, , k]) => k === active);
+  return `<div class="staff ${cls}"><div class="sbar"><button class="icon-btn" data-act="drawer" aria-label="Buka menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b>${cur ? cur[1] : APP.name}</b>${logoSvg(28)}</div><div class="scrim"></div>
+    <aside><div class="row" style="padding:0 6px 16px">${logoSvg(34)}<span><b>${APP.name}</b><br><span class="tiny" style="color:var(--accent-dark)">${ctx.isAdmin ? "Admin" : "Dasbor pendamping"}</span></span></div>
     ${[...L, ...A].map(([h, l, k]) => `<a href="${h}" ${k === active ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
     <a href="#/privasi">Akun dan PIN</a><a href="#" data-act="logout">Keluar</a>
-    <span class="tiny" style="margin-top:auto;padding-top:24px;color:var(--accent-dark)">${esc(ctx.profile.displayName || "")}${ctx.profile.org ? " · " + esc(ctx.profile.org) : ""}</span></aside>
-    <div class="content"><div class="between" style="flex-wrap:wrap"><div><span class="small muted">${fmtDate(ymd(), true)}</span><h1 style="margin:0;font-size:24px">${title}</h1>${sub ? `<span class="small muted">${sub}</span>` : ""}</div>
-    <span class="small muted" style="background:#fff;border:1px solid var(--line);padding:8px 12px;border-radius:10px">${active.startsWith("a-") ? "Admin tidak membuka catatan kesehatan pengguna" : "Hanya data yang diizinkan dampingan yang tampil"}</span></div>${body}</div></div>`;
+    <span class="tiny" style="margin-top:auto;padding-top:24px;color:var(--accent-dark)">${esc(ctx.profile.displayName || "")}${ctx.profile.org ? " · " + esc(ctx.profile.org) : ""}</span></aside>${inner}</div>`;
 }
-export const staffLogout = { logout: async () => { forgetPin(); await signOut(auth); } };
+export function staffShell(ctx, active, title, body, sub = "") {
+  return staffFrame(ctx, active, `<div class="content"><div class="between" style="flex-wrap:wrap;align-items:flex-start"><div style="min-width:0"><span class="small muted">${fmtDate(ymd(), true)}</span><h1 style="margin:0;font-size:24px">${title}</h1>${sub ? `<span class="small muted">${sub}</span>` : ""}</div>
+    <span class="small muted" style="background:#fff;border:1px solid var(--line);padding:8px 12px;border-radius:10px">${active.startsWith("a-") ? "Admin tidak membuka catatan kesehatan pengguna" : "Hanya data yang diizinkan dampingan yang tampil"}</span></div>${body}</div>`);
+}
+export const staffLogout = { logout: async () => { await endSession(); } };
 
 const mine = async (col, extra = []) => list(query(collection(db, col), where("companionId", "==", uid()), ...extra));
 
@@ -86,6 +93,7 @@ export async function dasbor(ctx, [tab = "hari"]) {
     if (prio) r.tags.unshift(["danger", "Minta bantuan lewat chat"]);
     else if (r.unread) r.tags.unshift(["warn", `${r.unread} pesan belum dibaca`]);
     r.prio = prio;
+    r.pv = c ? await conversationPreview(r.u.id, c).catch(() => "") : "";
   }
   for (const f of flags) { const r = risks.find((x) => x.u.id === f.uid); if (r) r.tags.unshift([f.level === "merah" ? "danger" : "warn", f.type.replace(/_/g, " ")]); }
   const shown = tab === "semua" ? risks : risks.filter((r) => r.tags.length);
@@ -101,8 +109,8 @@ export async function dasbor(ctx, [tab = "hari"]) {
     <h2>${tab === "semua" ? "Daftar dampingan" : "Perlu dihubungi hari ini"}</h2>
     <div class="tbl-wrap"><table class="t"><thead><tr><th scope="col" style="width:15%">Dampingan</th><th scope="col" style="width:27%">Tanda</th><th scope="col" style="width:20%">Pesan terakhir</th><th scope="col" style="width:10%">Kepatuhan 7 hari</th><th scope="col" style="width:9%">Stok obat</th><th scope="col" style="width:10%">Aktif terakhir</th><th scope="col" style="width:9%">Aksi</th></tr></thead><tbody>
     ${shown.map((r) => `<tr class="${r.unread ? "unread-row" : ""}"><th scope="row">${esc(r.u.displayName || r.u.alias)}</th><td>${r.tags.map(([c, t]) => `<span class="badge ${c}" style="margin:2px">${esc(t)}</span>`).join("") || `<span class="small muted">Stabil</span>`}</td>
-      <td class="small">${r.chat?.lastAt ? `<span style="${r.unread ? "font-weight:700" : ""}">${r.chat.lastFrom === "user" ? "" : "Kamu: "}${esc(r.chat.lastPreview || "")}</span><br><span class="tiny muted">${ago(r.chat.lastAt)}</span>` : `<span class="muted">-</span>`}</td><td>${r.adh7 != null ? r.adh7 + "%" : "–"}</td><td>${r.stock != null ? r.stock + " hari" : "–"}</td><td>${ago(r.u.lastSeen)}</td><td><a class="btn sm" href="#/dampingan/${esc(r.u.id)}">${r.unread ? "Balas" : "Buka"}</a></td></tr>`).join("") || `<tr><td colspan="7">${tab === "semua" ? "Belum ada dampingan. Bagikan kode pendamping." : "Tidak ada yang perlu dihubungi. Semua stabil."}</td></tr>`}</tbody></table></div>`),
-    mount(r) { onAct(r, { ...staffLogout, notif: async () => { const v = await Notification.requestPermission(); toast(v === "granted" ? "Notifikasi aktif." : "Notifikasi tidak diizinkan."); ctx.go(location.hash); } });
+      <td class="small">${r.chat?.lastAt ? `<span style="${r.unread ? "font-weight:700" : ""}">${r.chat.lastFrom === "user" ? "" : "Kamu: "}${esc(r.pv || "")}</span><br><span class="tiny muted">${ago(r.chat.lastAt)}</span>` : `<span class="muted">-</span>`}</td><td>${r.adh7 != null ? r.adh7 + "%" : "–"}</td><td>${r.stock != null ? r.stock + " hari" : "–"}</td><td>${ago(r.u.lastSeen)}</td><td><div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/staf/pesan/${esc(r.u.id)}">${r.unread ? "Balas" : "Chat"}</a><a class="btn sm gray" href="#/dampingan/${esc(r.u.id)}">Data</a></div></td></tr>`).join("") || `<tr><td colspan="7">${tab === "semua" ? "Belum ada dampingan. Bagikan kode pendamping." : "Tidak ada yang perlu dihubungi. Semua stabil."}</td></tr>`}</tbody></table></div>`),
+    mount(r) { staffBackground(ctx); onAct(r, { ...staffLogout, notif: async () => { const v = await Notification.requestPermission(); toast(v === "granted" ? "Notifikasi aktif." : "Notifikasi tidak diizinkan."); ctx.go(location.hash); } });
       // Muat ulang daftar saat ada pesan baru, agar dampingan yang menunggu balasan naik ke atas.
       let lastTotal = unreadTotal;
       ctx.cleanup.push(onChange((st) => { if (st.total !== lastTotal) { lastTotal = st.total; ctx.go(location.hash); } })); } };
@@ -120,27 +128,15 @@ export async function dampingan(ctx, [id]) {
     <div class="kpis"><div class="kpi"><span class="small muted">Status</span><b style="font-size:18px">${esc({ positif: "Dalam pengobatan", negatif: "Tetap negatif", tidak_tahu: "Belum tahu status", baru: "Baru tahu status" }[u.hivStatus] || "-")}</b><span class="tiny muted">${esc(u.city || "")}</span></div>
       <div class="kpi"><span class="small muted">Kepatuhan 30 hari</span><b>${a?.pct ?? "–"}${a?.pct != null ? "%" : ""}</b></div><div class="kpi"><span class="small muted">Stok obat</span><b>${arv ? stockDays(arv) + " hari" : "–"}</b></div><div class="kpi"><span class="small muted">Aktif terakhir</span><b style="font-size:18px">${ago(u.lastSeen)}</b></div></div>
     ${flags.length ? `<section class="card danger"><b>Tanda terbuka</b>${flags.map((f) => `<div class="between small"><span>${esc(f.type.replace(/_/g, " "))}${f.note ? " · " + esc(f.note) : ""} · ${ago(f.at)}</span><button class="btn sm gray" data-act="resolve" data-id="${esc(f.id)}">Tandai selesai</button></div>`).join("")}</section>` : ""}
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px">
       ${panel("Obat dan kunjungan", !!share.stock, arv ? `<span class="small">Jam ${esc((arv.times || []).join(", "))} · ${arv.pillsPerDose || 1} butir · regimen ${esc(arv.regimen || "-")}</span><span class="small">Ambil obat berikutnya: ${esc(arv.nextPickup || "belum diatur")}</span><button class="btn sm gray" data-act="visit">Catat kunjungan</button>` : `<span class="small muted">Belum ada data obat.</span>`)}
       ${panel("Hasil lab", !!share.lab, (labs || []).slice(0, 6).map((l) => `<div class="between small"><span>${esc(l.type)} · ${fmtDate(l.date)}</span><b>${l.undetectable ? "Tidak terdeteksi" : esc(l.value)}</b></div>`).join("") + `<button class="btn sm gray" data-act="lab">Tambah hasil lab</button>`)}
       ${panel("Keluhan 30 hari", !!share.symptoms, (sym || []).slice(0, 6).map((s) => `<div class="between small"><span>${esc((s.items || []).join(", "))} · ${esc(s.level)}</span><span class="muted">${fmtShort(ymd(new Date(s.at)))}</span></div>`).join("") || `<span class="small muted">Tidak ada.</span>`)}
       ${panel("Skrining", !!share.screenings, (scr || []).slice(0, 6).map((s) => `<div class="between small"><span>${esc(s.type)}${s.score != null ? " · skor " + s.score : ""}${s.level ? " · " + esc(s.level) : ""}${s.positive ? " · perlu tindak lanjut" : ""}</span><span class="muted">${fmtShort(ymd(new Date(s.at)))}</span></div>`).join("") || `<span class="small muted">Tidak ada.</span>`)}
       <section class="card"><b>Beri Poin Sehat terverifikasi</b><select class="in" id="pa">${Object.entries(POINT_ACTIONS).map(([k, v]) => `<option value="${k}">${v.label} (+${v.points})</option>`).join("")}</select><input class="in" id="pe" placeholder="Kode rujukan / catatan layanan"><button class="btn sm" data-act="points">Berikan poin</button></section>
     </div>
-    <section class="card"><b>Chat</b><div class="msgs" id="msgs" style="max-height:420px;overflow:auto"></div>
-      <form id="sf" class="row"><label class="sr" for="m">Pesan</label><input class="in" id="m" maxlength="2000" placeholder="Tulis pesan…"><button class="btn">Kirim</button></form></section>`, `Dampingan sejak ${u.createdAt ? fmtDate(ymd(new Date(u.createdAt))) : "-"}`),
+    <a class="card link" href="#/staf/pesan/${esc(id)}" style="flex-direction:row;align-items:center"><span class="flex1"><b>Chat dengan ${esc(u.displayName || u.alias || "dampingan")}</b><br><span class="small muted">Terenkripsi end-to-end</span></span><span class="btn sm">Buka chat</span></a>`, `Dampingan sejak ${u.createdAt ? fmtDate(ymd(new Date(u.createdAt))) : "-"}`),
     mount(r) {
-      const box = $("#msgs", r); let last = [];
-      setViewing(id);
-      const read = () => { const c = chatState()[id]; if (!document.hidden && c && (c.staffUnread > 0 || (c.priorityAt || 0) > (c.staffReadAt || 0))) markChatRead(id, "staff"); };
-      const draw = () => { const c = chatState()[id], end = last[last.length - 1];
-        box.innerHTML = (last.map((m) => `<div class="msg ${m.from === "user" ? "them" : "me"} ${m.priority ? "warn" : ""}">${m.priority ? "<b>Butuh bantuan sekarang</b>\n" : ""}${esc(m.text)}<span class="meta">${fmtShort(ymd(new Date(m.at)))} ${fmtTime(m.at)}</span></div>`).join("") || `<p class="small muted">Belum ada pesan.</p>`)
-          + (end && end.from !== "user" && c?.userReadAt >= end.at ? `<span class="tiny muted" style="align-self:flex-end">Dibaca</span>` : "");
-        box.scrollTop = box.scrollHeight; };
-      ctx.cleanup.push(watchMessages(id, (ms) => { last = ms; draw(); read(); }));
-      ctx.cleanup.push(onChange(() => { draw(); read(); }));
-      const vis = () => read(); document.addEventListener("visibilitychange", vis); ctx.cleanup.push(() => document.removeEventListener("visibilitychange", vis));
-      $("#sf", r).onsubmit = async (e) => { e.preventDefault(); const i = $("#m", r); if (!i.value.trim()) return; await sendMessage(id, i.value, "pendamping"); i.value = ""; };
       onAct(r, { ...staffLogout,
         resolve: async (el) => { await updateDoc(doc(db, "flags", el.dataset.id), { resolved: true, resolvedBy: uid(), resolvedAt: Date.now() }); ctx.go(`#/dampingan/${id}`); },
         points: async () => { const a = $("#pa", r).value; await addDoc(collection(db, "claims"), { uid: id, companionId: uid(), action: a, evidence: $("#pe", r).value.slice(0, 40), status: "disetujui", points: POINT_ACTIONS[a].points, reviewer: uid(), reviewerName: ctx.profile.displayName || "", reviewedAt: Date.now(), at: Date.now() }); toast("Poin diberikan."); },

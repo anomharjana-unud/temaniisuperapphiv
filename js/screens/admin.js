@@ -1,5 +1,8 @@
 // Panel admin: moderasi komunitas, verifikasi poin dan hadiah, pengguna dan peran, konten, layanan, hadiah, permintaan, laporan agregat.
-import { db, doc, collection, query, where, setDoc, updateDoc, deleteDoc, addDoc, list, sortBy, getPost, uid } from "../store.js";
+import { db, doc, collection, query, where, setDoc, updateDoc, deleteDoc, addDoc, list, sortBy, uid, listRooms } from "../store.js";
+import { getDoc, deleteField, getCountFromServer } from "../firebase.js";
+import { decryptRoom } from "../chatdata.js";
+import { staffBackground } from "../bg.js";
 import { esc, onAct, toast, modal, confirmBox, $ } from "../ui.js";
 import { ago, fmtDate, ymd, download, csv } from "../util.js";
 import { DEFAULTS } from "../defaults.js";
@@ -110,8 +113,9 @@ export async function admin(ctx, [tab = "moderasi"]) {
   }
 
   if (tab === "laporan") {
-    const [stats, users, claims, reqs, books, posts] = await Promise.all([list(collection(db, "stats")), list(collection(db, "users")), list(collection(db, "claims")), list(collection(db, "requests")), list(collection(db, "bookings")), list(collection(db, "posts"))]);
-    const p = location.hash.split("?")[1] || ""; const month = new URLSearchParams(p).get("bulan") || ymd().slice(0, 7);
+    const [stats, users, claims, reqs, books, posts0] = await Promise.all([list(collection(db, "stats")), list(collection(db, "users")), list(collection(db, "claims")), list(collection(db, "requests")), list(collection(db, "bookings")), communityCounts()]);
+    const p = location.hash.split("?")[1] || "";
+    const posts = { total: posts0.total, month: () => posts0.byMonth[(new URLSearchParams(p).get("bulan") || ymd().slice(0, 7))] ?? "" }; const month = new URLSearchParams(p).get("bulan") || ymd().slice(0, 7);
     const inM = (t) => t && (typeof t === "number" ? ymd(new Date(t)) : String(t)).slice(0, 7) === month;
     const regs = users.filter((u) => u.role === "user");
     const C = [
@@ -130,7 +134,7 @@ export async function admin(ctx, [tab = "moderasi"]) {
       ["Notifikasi pasangan (via petugas)", reqs.filter((r) => r.type === "notif_pasangan").length, reqs.filter((r) => r.type === "notif_pasangan" && inM(r.at)).length],
       ["Laporan diskriminasi", reqs.filter((r) => r.type === "diskriminasi").length, reqs.filter((r) => r.type === "diskriminasi" && inM(r.at)).length],
       ["Janji layanan dibuat", books.length, books.filter((b) => inM(b.at)).length],
-      ["Unggahan komunitas", posts.length, posts.filter((x) => inM(x.at)).length]
+      ["Pesan di grup komunitas", posts.total, posts.month(month)]
     ];
     const byCity = {}; for (const s of stats) { const c = s.city || "(tidak diisi)"; byCity[c] = (byCity[c] || 0) + 1; }
     const small = (n) => (typeof n === "number" && n > 0 && n < 5 ? "<5" : n); // sel kecil disamarkan agar tidak bisa mengenali orang
@@ -141,7 +145,7 @@ export async function admin(ctx, [tab = "moderasi"]) {
       <p class="small muted">Tanpa identitas. Angka 1–4 ditampilkan sebagai "&lt;5" untuk mencegah pengenalan individu. Angka berasal dari laporan mandiri pengguna dan verifikasi pendamping, bukan pengganti SIHA.</p>
       <div class="tbl-wrap"><table class="t"><thead><tr><th scope="col" style="width:60%">Indikator</th><th scope="col" style="width:20%">Kumulatif</th><th scope="col" style="width:20%">${month}</th></tr></thead><tbody>
       ${C.map(([l, a, b]) => `<tr><th scope="row" style="white-space:pre">${esc(l)}</th><td>${small(a)}</td><td>${small(b)}</td></tr>`).join("")}</tbody></table></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px">
       <section class="card"><b>Sebaran kota</b>${Object.entries(byCity).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="between small"><span>${esc(c)}</span><b>${small(n)}</b></div>`).join("") || `<span class="small muted">Belum ada data.</span>`}</section>
       <section class="card"><b>Populasi kunci (dari skrining)</b>${Object.entries(kp).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="between small"><span>${esc(c)}</span><b>${small(n)}</b></div>`).join("") || `<span class="small muted">Belum ada data.</span>`}</section></div>`),
       mount(r) { onAct(r, { ...staffLogout,
@@ -150,21 +154,40 @@ export async function admin(ctx, [tab = "moderasi"]) {
         $("#bm", r).onchange = (e) => ctx.go(`#/admin/laporan?bulan=${e.target.value}`); } };
   }
 
-  // Moderasi (bawaan): laporan unggahan dan unggahan tersembunyi.
+  // Moderasi (bawaan): laporan pesan grup komunitas. Isi pesan terenkripsi; admin bisa membacanya bila sudah anggota grup.
   const reports = sortBy((await list(query(collection(db, "reports"), where("status", "==", "baru")))), "at");
-  const posts = {}; await Promise.all([...new Set(reports.map((x) => x.postId))].map(async (id) => (posts[id] = await getPost(id).catch(() => null))));
-  const recent = sortBy(await list(collection(db, "posts")), "at").slice(0, 30);
+  const rooms = await listRooms(); const roomName = (id) => rooms.find((x) => x.id === id)?.name || id;
   const R = { identitas: "Membuka identitas orang", jualan: "Menjual obat atau iklan", kasar: "Kasar atau menghina", bahaya: "Info kesehatan berbahaya", lain: "Lainnya" };
-  const row = (p, extra = "") => p ? `<div class="card soft" style="gap:6px"><div class="between small"><b>${esc(p.authorName || "Anggota")}${p.staff ? ` <span class="badge">pendamping</span>` : ""}</b><span class="muted">${ago(p.at)} · ruang ${esc(p.roomId || "-")}${p.hidden ? ` · <b style="color:var(--danger-ink)">disembunyikan</b>` : ""}</span></div>
-      <span>${esc(p.text)}</span>${extra}<div class="row">${p.hidden ? `<button class="btn sm gray" data-act="show" data-id="${esc(p.id)}">Tampilkan lagi</button>` : `<button class="btn sm danger" data-act="hide" data-id="${esc(p.id)}">Sembunyikan</button>`}</div></div>` : `<span class="small muted">Unggahan sudah dihapus.</span>`;
+  const items = await Promise.all(reports.filter((x) => x.roomId).map(async (x) => {
+    const snap = await getDoc(doc(db, "rooms", x.roomId, "messages", x.msgId)).catch(() => null);
+    if (!snap?.exists()) return { x, gone: true };
+    const d = snap.data(); if (d.type === "deleted") return { x, gone: true };
+    const [m] = await decryptRoom(x.roomId, [{ id: snap.id, data: () => d, metadata: {} }]).catch(() => [null]);
+    return { x, d, text: m && !m.locked ? (m.img ? "📷 Foto" + (m.text ? " · " + m.text : "") : m.text) : null };
+  }));
   return { wide: true, html: staffShell(ctx, "a-moderasi", "Moderasi komunitas", `
-    <p class="small muted">Pedoman: sembunyikan unggahan yang menghina, membuka identitas/kontak, berjualan, atau berisi info kesehatan berbahaya (misalnya menyarankan berhenti ARV). Nomor telepon dan tautan sudah disamarkan otomatis.</p>
-    <h2>Laporan baru (${reports.length})</h2>
-    ${reports.map((x) => `<div>${row(posts[x.postId], `<span class="small" style="color:var(--danger-ink)">Dilaporkan: ${esc(R[x.reason] || x.reason)} · ${ago(x.at)}</span><div class="row"><button class="btn sm gray" data-act="keep" data-r="${esc(x.id)}">Tidak melanggar</button>${posts[x.postId] && !posts[x.postId].hidden ? `<button class="btn sm danger" data-act="hide" data-id="${esc(x.postId)}" data-r="${esc(x.id)}">Sembunyikan dan tutup laporan</button>` : ""}</div>`)}</div>`).join("") || `<p class="small muted">Tidak ada laporan baru.</p>`}
-    <h2>Unggahan terbaru</h2>${recent.map((p) => row(p)).join("") || `<p class="small muted">Belum ada unggahan.</p>`}`),
-    mount(r) { onAct(r, { ...staffLogout,
-      hide: async (el) => { await updateDoc(doc(db, "posts", el.dataset.id), { hidden: true, moderatedBy: uid(), moderatedAt: Date.now() }); if (el.dataset.r) await updateDoc(doc(db, "reports", el.dataset.r), { status: "ditindak", by: uid() }); toast("Disembunyikan."); ctx.refreshRoute(); },
-      show: async (el) => { await updateDoc(doc(db, "posts", el.dataset.id), { hidden: false, moderatedBy: uid(), moderatedAt: Date.now() }); ctx.refreshRoute(); },
-      keep: async (el) => { await updateDoc(doc(db, "reports", el.dataset.r), { status: "ditolak", by: uid() }); ctx.refreshRoute(); }
+    <p class="small muted">Pesan grup dienkripsi end-to-end. Isi yang dilaporkan hanya tampil bila akunmu sudah menjadi anggota grup (otomatis saat membuka dasbor). Hapus pesan yang menghina, membuka identitas, berjualan, atau berisi info kesehatan berbahaya.</p>
+    <h2>Laporan baru (${items.length})</h2>
+    ${items.map(({ x, d, text, gone }) => `<div class="card soft" style="gap:8px"><div class="between small" style="flex-wrap:wrap"><b>${esc(roomName(x.roomId))}</b><span class="muted">${ago(x.at)}</span></div>
+      <span class="small" style="color:var(--danger-ink)">Alasan: ${esc(R[x.reason] || x.reason)} · Pengirim: <b>${esc(x.senderName || "Anggota")}</b></span>
+      ${gone ? `<span class="small muted">Pesan sudah dihapus.</span>` : text != null ? `<p style="background:#fff;border-radius:12px;padding:10px 12px;font-size:14px;white-space:pre-wrap">${esc(text)}</p>` : `<span class="small muted">🔒 Belum bisa dibaca: kunci grup belum diterima akun ini.</span>`}
+      <div class="row" style="flex-wrap:wrap">${gone ? "" : `<button class="btn sm danger" data-act="del" data-room="${esc(x.roomId)}" data-msg="${esc(x.msgId)}" data-r="${esc(x.id)}">Hapus pesan</button>`}
+        <a class="btn sm gray" href="#/ruang/${esc(x.roomId)}">Buka grup</a><button class="btn sm gray" data-act="keep" data-r="${esc(x.id)}">${gone ? "Tutup laporan" : "Tidak melanggar"}</button></div></div>`).join("") || `<p class="small muted">Tidak ada laporan baru.</p>`}`),
+    mount(r) { staffBackground(ctx); onAct(r, { ...staffLogout,
+      del: async (el) => { if (!(await confirmBox("Hapus pesan ini?", "Semua anggota akan melihat “Pesan ini dihapus moderator”.", "Hapus"))) return;
+        await updateDoc(doc(db, "rooms", el.dataset.room, "messages", el.dataset.msg), { type: "deleted", delBy: "mod", modBy: uid(), ct: deleteField(), iv: deleteField(), media: deleteField(), reactions: deleteField(), delAt: Date.now() });
+        await updateDoc(doc(db, "reports", el.dataset.r), { status: "ditindak", by: uid(), at2: Date.now() }); toast("Pesan dihapus."); ctx.refreshRoute(); },
+      keep: async (el) => { await updateDoc(doc(db, "reports", el.dataset.r), { status: "ditolak", by: uid(), at2: Date.now() }); ctx.refreshRoute(); }
     }); } };
+}
+
+// Jumlah pesan grup (tanpa isi): total dan bulan berjalan, dihitung di server.
+async function communityCounts() {
+  const rooms = await listRooms().catch(() => []); const m = ymd().slice(0, 7);
+  const start = new Date(m + "-01T00:00:00").getTime(), end = new Date(new Date(start).setMonth(new Date(start).getMonth() + 1)).getTime();
+  let total = 0, month = 0;
+  for (const r of rooms) {
+    try { const col = collection(db, "rooms", r.id, "messages"); total += (await getCountFromServer(col)).data().count; month += (await getCountFromServer(query(col, where("at", ">=", start), where("at", "<", end)))).data().count; } catch { /* belum anggota */ }
+  }
+  return { total, byMonth: { [m]: month } };
 }

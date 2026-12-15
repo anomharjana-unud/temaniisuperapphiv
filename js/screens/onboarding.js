@@ -1,5 +1,7 @@
 // Sambutan, masuk, daftar (nama + PIN + persetujuan), profil awal, dan percabangan status HIV.
 import { APP } from "../config.js";
+import { unlockKeys } from "../crypto.js";
+import { endSession } from "../session.js";
 import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "../firebase.js";
 import { saveProfile, companionByCode } from "../store.js";
 import { page, esc, onAct, toast, chips, checkbox, $, icon } from "../ui.js";
@@ -49,7 +51,7 @@ export function masuk(ctx) {
       $("#f", r).onsubmit = async (e) => {
         e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
         const email = aliasToEmail(f.alias); if (!email) return ($("#err", r).textContent = "Nama minimal 3 huruf/angka.");
-        try { await signInWithEmailAndPassword(auth, email, f.pin); await rememberPin(f.pin); }
+        try { const cred = await signInWithEmailAndPassword(auth, email, f.pin); await rememberPin(f.pin); await unlockKeys(cred.user.uid, f.pin).catch((e) => console.warn("keys", e)); }
         catch (err) { $("#err", r).textContent = authErr(err); }
       };
     }
@@ -97,6 +99,7 @@ export function daftar(ctx) {
           try {
             const cred = await createUserWithEmailAndPassword(auth, email, f.pin);
             await rememberPin(f.pin);
+            unlockKeys(cred.user.uid, f.pin).catch((e) => console.warn("keys", e));
             await saveProfile({
               role: "user", alias: f.alias.toLowerCase(), displayName: f.displayName.trim(), nameMode: st.mode,
               consent: { privacy: true, data: true, contact: st.c2, at: Date.now() },
@@ -181,4 +184,4 @@ export function status(ctx) {
   };
 }
 
-export async function logout(ctx) { await signOut(auth); toast("Kamu sudah keluar."); }
+export async function logout(ctx) { await endSession(); toast("Kamu sudah keluar."); }

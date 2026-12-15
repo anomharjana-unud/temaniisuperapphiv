@@ -1,5 +1,7 @@
 // Privasi & keamanan: izin data untuk pendamping, kunci, keluar cepat, ganti PIN, unduh/hapus data, riwayat akses.
 import { APP } from "../config.js";
+import { rebackup, deleteServerKeys, forgetLocalKeys } from "../crypto.js";
+import { endSession } from "../session.js";
 import { soundSetting } from "../chatmeta.js";
 import { auth, signOut, updatePassword, deleteUser, EmailAuthProvider, reauthenticateWithCredential } from "../firebase.js";
 import { saveProfile, deleteAllMyData, exportMyData, myAccessLogs } from "../store.js";
@@ -45,11 +47,11 @@ export function privasi(ctx) {
         await saveProfile({ companionId: null, companionName: "", companionOrg: "", companionHours: "" }); await ctx.refresh(); ctx.go("#/privasi"); },
       pin: async () => { const v = await modal(`<form class="stack"><h2>Ganti PIN</h2><input class="in" name="old" type="password" inputmode="numeric" placeholder="PIN lama" required><input class="in" name="n1" type="password" inputmode="numeric" maxlength="${APP.pinLength}" placeholder="PIN baru (${APP.pinLength} angka)" required><input class="in" name="n2" type="password" inputmode="numeric" maxlength="${APP.pinLength}" placeholder="Ulangi PIN baru" required><button class="btn" data-val="__form">Simpan</button></form>`);
         if (!v) return; if (!new RegExp(`^\\d{${APP.pinLength}}$`).test(v.n1) || v.n1 !== v.n2) return toast("PIN baru tidak valid atau tidak sama.");
-        try { await reauth(v.old); await updatePassword(auth.currentUser, v.n1); await rememberPin(v.n1); toast("PIN diganti."); } catch { toast("PIN lama salah."); } },
+        try { await reauth(v.old); await updatePassword(auth.currentUser, v.n1); await rememberPin(v.n1); await rebackup(auth.currentUser.uid, v.n1).catch(() => {}); toast("PIN diganti."); } catch { toast("PIN lama salah."); } },
       export: async () => { download(`data-saya-${ymd()}.json`, JSON.stringify(await exportMyData(), null, 2), "application/json"); },
-      logout: async () => { forgetPin(); await signOut(auth); },
+      logout: async () => { await endSession(); },
       delete: async () => { const v = await modal(`<form class="stack"><h2>Hapus akun permanen?</h2><p class="small muted">Semua catatan, chat, dan riwayatmu dihapus dan tidak bisa dikembalikan.</p><input class="in" name="pin" type="password" inputmode="numeric" placeholder="Masukkan PIN untuk konfirmasi" required><button class="btn danger" data-val="__form">Hapus permanen</button></form>`);
-        if (!v) return; try { await reauth(v.pin); toast("Menghapus…", 8000); await deleteAllMyData(); await deleteUser(auth.currentUser); forgetPin(); localStorage.clear(); location.hash = "#/sambutan"; location.reload(); } catch (e) { console.error(e); toast("Gagal menghapus. Periksa PIN dan koneksi."); } }
+        if (!v) return; try { await reauth(v.pin); toast("Menghapus…", 8000); const me = auth.currentUser.uid; await deleteAllMyData(); await deleteServerKeys(me); await forgetLocalKeys(me); await deleteUser(auth.currentUser); forgetPin(); localStorage.clear(); location.hash = "#/sambutan"; location.reload(); } catch (e) { console.error(e); toast("Gagal menghapus. Periksa PIN dan koneksi."); } }
     });
   } };
 }

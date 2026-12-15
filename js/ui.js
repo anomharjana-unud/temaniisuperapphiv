@@ -38,14 +38,32 @@ const TABS = [
 ];
 export const navBar = (active) =>
   `<nav class="bnav" aria-label="Navigasi utama">${TABS.map(([k, h, l, i]) =>
-    `<a href="${h}"${k === active ? ' aria-current="page"' : ""}>${i}${l}</a>`).join("")}</nav>`;
+    `<a href="${h}"${k === active ? ' aria-current="page"' : ""}>${i}<span>${l}</span></a>`).join("")}</nav>`;
+
+// Tautan tambahan rail (diatur app.js sesuai peran).
+let railExtra = [];
+export const setRailExtra = (list) => { railExtra = list || []; };
+const EXTRA = [["#/chat", "Chat pendamping", icon.chat], ["#/komunitas", "Komunitas", icon.people], ["#/asisten", "Tanya AI", icon.ai], ["#/privasi", "Privasi", icon.lock]];
+export const logoSvg = (s = 30) => `<svg width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="24" cy="32" r="15" fill="none" stroke="#F0A3AF" stroke-width="5.5"/><circle cx="40" cy="32" r="15" fill="none" stroke="#B23A48" stroke-width="5.5"/></svg>`;
+export const railHtml = (active) => rail(active);
+const rail = (active) => {
+  const cur = location.hash.split("?")[0];
+  const item = (h, l, i, on) => `<a class="ri" href="${h}"${on ? ' aria-current="page"' : ""}>${i}<span>${l}</span></a>`;
+  return `<aside class="rail" aria-label="Navigasi"><a class="brand" href="#/beranda">${logoSvg()}<span>Temanii</span></a>
+    ${TABS.map(([k, h, l, i]) => item(h, l, i, k === active)).join("")}
+    <div class="sep"></div><span class="rl">AKSES CEPAT</span>
+    ${EXTRA.map(([h, l, i]) => item(h, l, i, cur === h)).join("")}
+    ${railExtra.length ? `<div class="sep"></div>${railExtra.map(([h, l]) => item(h, l, icon.grid, cur.startsWith(h))).join("")}` : ""}
+  </aside>`;
+};
 
 /** Kerangka satu layar. */
-export function page({ title, sub = "", back = "", nav = "", body = "", actions = "" }) {
+export function page({ title, sub = "", back = "", nav = "", body = "", actions = "", bare = false }) {
   document.body.classList.toggle("has-nav", !!nav);
   const backBtn = back ? `<a class="icon-btn plain" href="${back}" aria-label="Kembali">${icon.back}</a>` : "";
-  const head = title === null ? "" : `<header class="top">${backBtn}<div class="flex1"><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>${actions}</header>`;
-  return `${head}<main>${body}</main>${nav ? navBar(nav) : ""}`;
+  const head = title === null ? "" : `<header class="top">${backBtn}<div class="flex1"><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>${actions ? `<div class="actions">${actions}</div>` : ""}</header>`;
+  if (bare) return `${head}<main>${body}</main>`;
+  return `<div class="shell">${rail(nav)}<div class="pane">${head}<main>${body}</main></div></div>${nav ? navBar(nav) : ""}`;
 }
 
 export const quickExitBtn = () => `<button class="icon-btn" data-act="quick-exit" aria-label="Keluar cepat">${icon.exit}</button>`;

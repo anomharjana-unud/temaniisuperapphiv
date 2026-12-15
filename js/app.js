@@ -3,7 +3,11 @@ import { APP } from "./config.js";
 import { auth, configured, onAuthStateChanged } from "./firebase.js";
 import { getProfile, touch, setContext } from "./store.js";
 import { startChatWatch, applyBadges, setViewing } from "./chatmeta.js";
-import { $, page, loading, toast } from "./ui.js";
+import { $, page, loading, toast, setRailExtra } from "./ui.js";
+import { showInstallChoice } from "./install.js";
+import { setUid } from "./chatdata.js";
+import { loadLocalKeys } from "./crypto.js";
+import { startKeyService, stopKeyService } from "./bg.js";
 import { initGuards, showLock, forgetPin } from "./lock.js";
 
 document.title = APP.disguiseName;
@@ -19,8 +23,9 @@ const R = {
   "mulai-arv": ["treatment", "mulaiArv"], kembali: ["treatment", "kembali"], pindah: ["treatment", "pindah"], dosis: ["treatment", "dosisHarian"],
   efek: ["clinical", "efek"], tb: ["clinical", "tb"], hamil: ["clinical", "hamil"], napza: ["clinical", "napza"],
   srq: ["mental", "srq"], "srq-hasil": ["mental", "srqHasil"], kualitas: ["mental", "kualitas"],
-  chat: ["support", "chat"], asisten: ["support", "asisten"], dukungan: ["support", "dukungan"], edukasi: ["support", "edukasi"],
-  komunitas: ["community", "komunitas"], ruang: ["community", "ruang"], post: ["community", "post"],
+  chat: ["chat", "userChat"], asisten: ["assistant", "asisten"], dukungan: ["support", "dukungan"], edukasi: ["support", "edukasi"],
+  komunitas: ["chat", "komunitas"], ruang: ["chat", "ruang"], post: ["chat", "komunitas"],
+  pesan: ["chat", "pesan", { staff: true }],
   checkin: ["engage", "checkin"], poin: ["engage", "poin"], pencapaian: ["engage", "pencapaian"],
   layanan: ["services", "layanan"], privasi: ["settings", "privasi"], akses: ["settings", "akses"],
   staf: ["staff", "dasbor", { staff: true }], dampingan: ["staff", "dampingan", { staff: true }],
@@ -30,7 +35,12 @@ const R = {
 export const ctx = {
   user: null, profile: null, cleanup: [],
   go: (h) => { if (location.hash === h) route(); else location.hash = h; },
-  async refresh() { ctx.profile = ctx.user ? await getProfile(ctx.user.uid) : null; setContext(ctx.profile); startChatWatch(ctx.user ? ctx.profile : null); return ctx.profile; },
+  async refresh() {
+    setUid(ctx.user?.uid || null); ctx.profile = ctx.user ? await getProfile(ctx.user.uid) : null; setContext(ctx.profile); if (ctx.user) await loadLocalKeys(ctx.user.uid).catch(() => {}); startChatWatch(ctx.user ? ctx.profile : null);
+    document.body.classList.toggle("authed", !!(ctx.user && ctx.profile));
+    setRailExtra(ctx.isStaff ? [["#/staf", "Dasbor pendamping"], ...(ctx.isAdmin ? [["#/admin", "Panel admin"]] : [])] : []);
+    return ctx.profile;
+  },
   get isStaff() { return ["pendamping", "admin"].includes(ctx.profile?.role); },
   get isAdmin() { return ctx.profile?.role === "admin"; }
 };
@@ -53,7 +63,8 @@ async function route() {
   if (!ready) return;
   const my = ++seq;
   ctx.cleanup.forEach((f) => { try { f(); } catch {} }); ctx.cleanup = [];
-  const [seg = "", ...params] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map(decodeURIComponent);
+  let [seg = "", ...params] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map(decodeURIComponent);
+  if (seg === "staf" && params[0] === "pesan") { seg = "pesan"; params = params.slice(1); } // kotak masuk pendamping
   let def = R[seg];
   if (!def) { ctx.go(ctx.user ? homeFor(ctx.profile) : (localStorage.getItem("t_seen") ? "#/masuk" : "#/sambutan")); return; }
   const [mod, fn, opt = {}] = def;
@@ -76,15 +87,37 @@ async function route() {
     root.innerHTML = s.html;
     setViewing(null);
     s.mount?.(root);
+    labelTables(root);
     applyBadges(root);
+    firstPaint();
     if (!params.length || s.scrollTop !== false) window.scrollTo(0, 0);
   } catch (e) {
-    console.error(e);
+    console.error(e); firstPaint();
     root.innerHTML = page({ title: "Terjadi kendala", back: "#/beranda", body: `<div class="card warn"><p>Halaman tidak bisa dimuat. Periksa koneksi internet, lalu coba lagi.</p><p class="tiny">${String(e.code || e.message || e).slice(0, 160)}</p></div><button class="btn" onclick="location.reload()">Muat ulang</button>` });
   }
 }
 
+// Tabel menjadi kartu di layar sempit: setiap sel diberi label kolomnya.
+function labelTables(r) {
+  r.querySelectorAll("table.t").forEach((t) => {
+    const heads = [...t.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    if (!heads.length) return;
+    t.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((c, i) => { if (c.tagName === "TD" && heads[i] && !c.dataset.label) c.dataset.label = heads[i]; }));
+  });
+}
+// Layar pembuka ditutup setelah layar pertama siap; lalu tawarkan pemasangan (sekali).
+let painted = false;
+function firstPaint() { if (painted) return; painted = true; window.__appReady?.(); }
+document.addEventListener("splashdone", () => setTimeout(() => showInstallChoice(), 250));
+// Laci menu pendamping/admin di layar sempit.
+document.addEventListener("click", (e) => {
+  const st = e.target.closest(".staff"); if (!st) return;
+  if (e.target.closest('[data-act="drawer"]')) { st.classList.toggle("open"); return; }
+  if (e.target.closest(".scrim") || e.target.closest("aside a")) st.classList.remove("open");
+});
+
 function notConfigured() {
+  firstPaint();
   root.innerHTML = page({ title: "Belum dikonfigurasi", body: `<div class="card warn"><p>Isi <b>js/config.js</b> dengan konfigurasi proyek Firebase Anda, lalu publikasikan ulang. Lihat README.md.</p></div>` });
 }
 
@@ -93,15 +126,15 @@ else {
   onAuthStateChanged(auth, async (u) => {
     ctx.user = u;
     try { await ctx.refresh(); } catch (e) { console.warn(e); ctx.profile = null; }
-    if (u) touch();
+    if (u) { touch(); startKeyService(ctx).catch(() => {}); } else stopKeyService();
     ready = true;
     route();
   });
   window.addEventListener("hashchange", route);
   initGuards(() => !!ctx.user, async () => {
-    const { signOut } = await import("./firebase.js"); forgetPin(); await signOut(auth); toast("Silakan masuk lagi dengan nama dan PIN."); ctx.go("#/masuk");
+    const { endSession } = await import("./session.js"); await endSession(); toast("Silakan masuk lagi dengan nama dan PIN."); ctx.go("#/masuk");
   });
-  if (localStorage.getItem("t_pin_hash")) showLock(async () => { const { signOut } = await import("./firebase.js"); forgetPin(); await signOut(auth); ctx.go("#/masuk"); });
+  if (localStorage.getItem("t_pin_hash")) showLock(async () => { const { endSession } = await import("./session.js"); await endSession(); ctx.go("#/masuk"); });
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -7,11 +7,11 @@
 //    Nilai ini memang dimuat di browser (bukan rahasia). Keamanan data dijaga oleh
 //    firestore.rules di paket server, bukan oleh kerahasiaan nilai ini.
 export const firebaseConfig = {
-  apiKey: "AIzaSyBHyiD3IjgNFfA8wEzbsQFsUo7u6aqZT3k",
-  authDomain: "temanii-app.firebaseapp.com",
-  projectId: "temanii-app",
-  appId: "1:951903349850:web:edfd05a1c40ead03697c63",
-  messagingSenderId: "951903349850"
+  apiKey: "GANTI_DENGAN_API_KEY",
+  authDomain: "GANTI-PROJECT-ID.firebaseapp.com",
+  projectId: "GANTI-PROJECT-ID",
+  appId: "GANTI_DENGAN_APP_ID",
+  messagingSenderId: "GANTI_DENGAN_SENDER_ID"
 };
 
 // 2) Pengaturan aplikasi.
@@ -36,5 +36,18 @@ export const APP = {
     prepRetestDays: 90,
     pepDays: 28, pepWindowHours: 72,
     adherenceFlagPct: 80, inactiveFlagDays: 7, missedInARowFlag: 2
+  },
+  // AI di perangkat (offline). Model diunduh sekali dari Hugging Face lalu disimpan di perangkat (OPFS).
+  // Lisensi: wllama (MIT), Qwen3.5 (Apache 2.0). Ganti URL bila Anda menyalin model ke hosting sendiri.
+  ai: {
+    models: [
+      { id: "ringan", name: "Teman Ringan", base: "Qwen3.5-0.8B (Q4_K_M)", size: "533 MB", bytes: 533e6, minMemGB: 2, note: "Cocok untuk sebagian besar HP",
+        url: "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf" },
+      { id: "pintar", name: "Teman Pintar", base: "Qwen3.5-2B (Q4_K_M)", size: "1,28 GB", bytes: 1.28e9, minMemGB: 6, note: "Jawaban lebih baik; untuk laptop atau HP RAM ≥ 6 GB",
+        url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf" }
+    ],
+    nCtx: 3072,          // panjang konteks percakapan (token)
+    maxTokens: 700,      // panjang jawaban maksimal per giliran
+    temperature: 0.6
   }
 };

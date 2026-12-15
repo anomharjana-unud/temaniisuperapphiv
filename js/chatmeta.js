@@ -2,6 +2,7 @@
 // Berjalan selama aplikasi terbuka (paket Spark tidak punya push dari server).
 import { APP } from "./config.js";
 import { watchChatMeta, watchMyChats, chatMeta, uid } from "./store.js";
+import { setConvDelivered } from "./chatdata.js";
 import { setDoc } from "./firebase.js";
 import { toast } from "./ui.js";
 
@@ -36,7 +37,7 @@ function beep() {
 async function systemNotify(priority) {
   // Judul dan isi netral: tidak menyebut HIV, pendamping, atau isi pesan.
   if (!document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
-  const opts = { body: priority ? "Ada catatan penting baru." : "Ada catatan baru.", icon: "icons/icon-192.png", tag: "catatan-pesan", renotify: true, data: { url: state.mode === "staff" ? "#/staf" : "#/chat" } };
+  const opts = { body: priority ? "Ada catatan penting baru." : "Ada catatan baru.", icon: "icons/icon-192.png", tag: "catatan-pesan", renotify: true, data: { url: state.mode === "staff" ? "#/staf/pesan" : "#/chat" } };
   try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) reg.showNotification(APP.disguiseName, opts); else new Notification(APP.disguiseName, opts); } catch { /* abaikan */ }
 }
 
@@ -51,12 +52,12 @@ function alertIncoming(fromUid, priority) {
 /** Pasang angka belum dibaca pada tautan chat (pengguna) dan menu Hari ini (pendamping). */
 export function applyBadges(root = document) {
   const n = state.total;
-  const sel = state.mode === "staff" ? 'a[href="#/staf"]' : 'a[href="#/chat"], .bnav a[href="#/dukungan"]';
+  const sel = state.mode === "staff" ? 'a[href="#/staf/pesan"], [data-act="drawer"]' : 'a[href="#/chat"], .bnav a[href="#/dukungan"]';
   root.querySelectorAll("[data-unread]").forEach((a) => a.removeAttribute("data-unread"));
   if (!n) return;
   root.querySelectorAll(sel).forEach((a) => a.setAttribute("data-unread", n > 9 ? "9+" : String(n)));
   if (state.mode === "staff") for (const [u, m] of Object.entries(state.byUid))
-    if (m.staffUnread > 0) root.querySelectorAll(`a[href="#/dampingan/${u}"]`).forEach((a) => a.setAttribute("data-unread", String(Math.min(m.staffUnread, 9))));
+    if (m.staffUnread > 0) root.querySelectorAll(`a[href="#/staf/pesan/${u}"]:not(.wa-item), a[href="#/dampingan/${u}"]`).forEach((a) => a.setAttribute("data-unread", String(Math.min(m.staffUnread, 9))));
 }
 
 function emit() { applyBadges(); state.listeners.forEach((f) => { try { f(state); } catch (e) { console.warn(e); } }); }
@@ -77,13 +78,17 @@ export function startChatWatch(profile) {
       // Selaraskan pendamping bila pengguna sudah berganti pendamping.
       if (m && m.companionId !== profile.companionId) setDoc(chatMeta(uid()), { companionId: profile.companionId }, { merge: true }).catch(() => {});
       if (state.total > prev && m?.lastFrom === "pendamping") alertIncoming(uid(), false);
+      if (m?.lastFrom === "pendamping" && (m.userDeliveredAt || 0) < m.lastAt) setConvDelivered(uid(), "user");
       state.first = false; emit();
     });
   } else {
     state.stop = watchMyChats((list) => {
       const old = state.byUid; state.byUid = Object.fromEntries(list.map((c) => [c.id, c]));
       state.total = list.reduce((s, c) => s + (c.staffUnread || 0), 0);
-      for (const c of list) if ((c.staffUnread || 0) > (old[c.id]?.staffUnread || 0) && c.lastFrom === "user") alertIncoming(c.id, (c.priorityAt || 0) > (c.staffReadAt || 0));
+      for (const c of list) {
+        if ((c.staffUnread || 0) > (old[c.id]?.staffUnread || 0) && c.lastFrom === "user") alertIncoming(c.id, (c.priorityAt || 0) > (c.staffReadAt || 0));
+        if (c.lastFrom === "user" && (c.staffDeliveredAt || 0) < (c.lastAt || 0)) setConvDelivered(c.id, "staff");
+      }
       state.first = false; emit();
     });
   }

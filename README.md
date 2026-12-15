@@ -53,6 +53,13 @@ js/defaults.js          konten cadangan jika server kosong, SRQ-20, Poin Sehat
 js/ui.js, util.js       komponen tampilan dan fungsi bantu
 js/lock.js              kunci PIN lokal, kunci otomatis, keluar cepat
 js/reminders.js         pengingat obat di perangkat
+js/crypto.js            enkripsi end-to-end (kunci, cadangan PIN, kunci grup)
+js/chatdata.js          data chat terenkripsi (pesan, foto, reaksi, status baca)
+js/wachat.js            komponen chat ala WhatsApp
+js/ai.js                mesin AI di perangkat (wllama)
+js/install.js           pilihan pasang aplikasi (PWA)
+js/features.js          ikon flat & daftar fitur
+js/vendor/wllama/       pustaka wllama + berkas WebAssembly (±28 MB)
 js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 ```
 
@@ -63,18 +70,54 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 - Konten edukasi, FAQ, kuis, layanan, dan hadiah **tidak perlu diubah di kode**. Kelola dari **Panel Admin**.
 - Setiap kali file diubah, naikkan `CACHE` di `sw.js` (misalnya `temanii-v2`) agar pengguna mendapat versi terbaru.
 
-## Chat pendamping
+## Fitur versi 3
 
-- Pesan tersimpan di `chats/{uid}/messages` dan tampil langsung (real time) di kedua sisi.
-- Ringkasan di `chats/{uid}` menyimpan jumlah pesan belum dibaca untuk tiap sisi, pesan terakhir (maks. 80 karakter), waktu dibaca, dan tanda prioritas.
-- **Pengguna:** angka belum dibaca muncul di tab Dukungan dan di setiap tautan Chat. Ada tanda "Dibaca pendamping".
-- **Pendamping:** angka belum dibaca muncul di menu "Hari ini". Kolom "Pesan terakhir" dan tombol "Balas" ada di dasbor. Pesan "Butuh bantuan" otomatis naik ke urutan teratas, dan ada tanda "Dibaca".
-- Selama aplikasi terbuka, pesan masuk memunculkan bunyi singkat dan pemberitahuan di layar. Saat tab tidak sedang dilihat, muncul notifikasi peramban dengan judul netral "Catatan Harian" tanpa isi pesan, jika diizinkan.
-- Bunyi bisa dimatikan di Privasi → "Bunyi saat ada pesan baru".
+### Pembuka & pemasangan
+- **Animasi pembuka**: logo Temanii tampil sekitar 2 detik setiap aplikasi dibuka. Ketuk layar untuk melewati. Pengguna yang memilih "kurangi gerakan" di perangkatnya mendapat versi singkat.
+- **Pasang aplikasi atau lanjut di browser**: pilihan ini muncul saat aplikasi pertama kali dibuka.
+  - Chrome, Edge, Samsung Internet dan Opera (Android & laptop): pasang dengan sekali ketuk.
+  - iPhone/iPad: Apple tidak mengizinkan pemasangan otomatis, jadi ditampilkan langkah bergambar ("Bagikan → Tambah ke Layar Utama").
+  - Tawaran bisa dibuka lagi di **Semua → Pasang aplikasi**.
+  - Nama di layar utama tetap **"Catatan Harian"** demi kerahasiaan.
+
+### Tampilan responsif
+- **HP kecil (320 px) sampai laptop.** Di layar ≥ 900 px menu bawah berganti menjadi menu samping.
+- **Dasbor pendamping/admin**: di HP memakai laci menu (☰), dan tabel berubah menjadi kartu.
+- **Ikon flat beranimasi** di Kesehatanku, Semua Menu, Beranda dan Dukungan.
+- **Pilihan perasaan** memakai emoji 😢 😟 😐 🙂 😄.
+
+### Chat pendamping & Komunitas ala WhatsApp, terenkripsi end-to-end
+- **Tampilan pesan**: gelembung chat, pemisah tanggal, penanda "N pesan belum dibaca", tombol ke pesan terbaru.
+- **Status pesan**: ✓ terkirim, ✓✓ diterima, ✓✓ biru dibaca, serta "sedang mengetik…".
+- **Isi pesan**: emoji (panel dengan riwayat), foto, keterangan foto, dan format *tebal* _miring_ ~coret~.
+  - Foto dikompres dan data lokasinya dibuang sebelum dikirim.
+  - Di grup, foto dari orang lain tampil buram sampai diketuk.
+- **Tindakan pada pesan**: balas dengan kutipan (geser ke kanan atau tekan lama), reaksi emoji, salin, hapus untuk semua.
+  - Di grup ada juga laporkan pesan dan info pesan (siapa yang sudah membaca).
+- **Kotak masuk pendamping** (`#/staf/pesan`): dua panel di laptop, satu panel di HP.
+- **Grup komunitas**: moderator (pendamping/admin) bisa menghapus pesan yang melanggar, dan admin meninjau laporan di **Admin → Moderasi**.
+- **Enkripsi**:
+  - WebCrypto ECDH P-256 + AES-GCM 256.
+  - Kunci privat hanya ada di perangkat, dengan cadangan yang dienkripsi PIN (PBKDF2 600.000 putaran).
+  - Di grup, kunci dibagikan otomatis ke anggota baru oleh anggota atau moderator yang sedang online.
+  - Detail ada di `KEAMANAN.md` paket server.
+
+### Tanya AI yang berjalan di perangkat (offline)
+- **Mesin**: [wllama](https://github.com/ngxson/wllama) v4 (llama.cpp untuk browser, MIT), sudah disertakan di `js/vendor/wllama/`.
+  - Memakai WebGPU bila ada, dan otomatis beralih ke CPU bila tidak.
+- **Model**: dua pilihan, diunduh sekali dari Hugging Face lalu disimpan di perangkat. Setelah itu AI bisa dipakai tanpa internet.
+  - **Teman Ringan**: Qwen3.5-0.8B (Apache 2.0), ±533 MB.
+  - **Teman Pintar**: Qwen3.5-2B, ±1,28 GB.
+- **Jawaban**: muncul bertahap dengan efek mengetik, dan jawaban panjang tampil utuh. Bila batas panjang tercapai, muncul tombol **Lanjutkan jawaban**.
+- **Pengaman**:
+  - Pesan krisis selalu dijawab dengan teks tetap berisi nomor krisis, tanpa melewati AI.
+  - Pertanyaan tentang dosis atau keluhan diberi tautan ke pendamping dan layanan.
+- **Sebelum model diunduh**: Teman menjawab dari FAQ terverifikasi, dengan efek mengetik yang sama.
+- **Pengaturan** (URL model, panjang jawaban, suhu) ada di `js/config.js` → `APP.ai`. Untuk menyalin model ke hosting sendiri, ganti `url`.
 
 ## Batasan yang disengaja (paket gratis Spark)
 
 - **Notifikasi chat hanya saat aplikasi/peramban terbuka.** Push ke HP yang aplikasinya tertutup butuh Cloud Functions (Blaze).
 - **Pengingat obat:** notifikasi peramban saat aplikasi aktif, ditambah file kalender `.ics` yang bisa diunduh. Push dari server tidak dipakai karena butuh Cloud Functions (Blaze).
-- **Unggah foto dokumen tidak tersedia**, karena Firebase Storage pada proyek baru butuh Blaze.
-- **Asisten** mencocokkan kata kunci dengan FAQ, bukan AI generatif.
+- **Foto chat disimpan terenkripsi di Firestore**, bukan di Firebase Storage yang butuh Blaze. Ukurannya maksimal ±560 KB setelah kompresi, dan setiap foto memakai ±0,7 MB kuota (1 GiB gratis).
+- **AI** berjalan di perangkat. Di HP murah tanpa WebGPU jawabannya lebih lambat (beberapa kata per detik). Model 2B butuh RAM ≥ 6 GB.
