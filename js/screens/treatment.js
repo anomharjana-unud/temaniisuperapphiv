@@ -4,7 +4,9 @@ import { stat, saveMed, getMed, addItem, listItems, deleteItem, saveProfile, rai
 import { page, esc, onAct, chips, toast, icon, ico, modal, confirmBox, bar } from "../ui.js";
 import { syncReminders } from "../reminders.js";
 import { ymd, addDays, parseYmd, daysBetween, fmtDate, fmtShort, monthName, icsDaily, download, adherence, stockDays, code } from "../util.js";
-import { medState, doseCard, doseHandlers, yesterdayPrompt, stockCard } from "./parts.js";
+import { medState, allMeds, doseCard, doseHandlers, yesterdayPrompt, stockCard } from "./parts.js";
+import { isHiv } from "../care.js";
+import { dueOn, trackedFrom } from "../util.js";
 
 export function dosisHarian(ctx) { ctx.go("#/obat"); return null; }
 
@@ -25,7 +27,7 @@ export async function obat(ctx) {
           <div class="field"><label class="lbl" for="np">Ambil obat berikutnya</label><input class="in" id="np" name="nextPickup" type="date"></div></div>
           <button class="btn big" type="submit">Simpan dan aktifkan pengingat</button></form>` }),
       mount(r) { r.querySelector("#f").onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-        await saveMed("arv", { regimen: f.regimen, times: [f.t1, f.t2].filter(Boolean).sort(), pillsPerDose: Number(f.ppd) || 1, stock: Number(f.stock) || 0, startDate: f.startDate || ymd(), nextPickup: f.nextPickup ? fmtDate(f.nextPickup, true) : "", nextPickupDate: f.nextPickup || "", active: true });
+        await saveMed("arv", { regimen: f.regimen, times: [f.t1, f.t2].filter(Boolean).sort(), pillsPerDose: Number(f.ppd) || 1, stock: Number(f.stock) || 0, startDate: f.startDate || ymd(), nextPickup: f.nextPickup ? fmtDate(f.nextPickup, true) : "", nextPickupDate: f.nextPickup || "", active: true, track: ymd() });
         stat({ arvStart: f.startDate || ymd(), hivStatus: "positif" });
         if (ctx.profile.hivStatus !== "positif") { await saveProfile({ hivStatus: "positif" }); await ctx.refresh(); }
         syncReminders(); toast("Tersimpan. Atur bunyi pengingatmu di sini."); ctx.go("#/pengingat"); }; }
@@ -64,16 +66,18 @@ export async function obat(ctx) {
   };
 }
 
-export async function kepatuhan(ctx) {
-  const s = await medState(ctx.profile.hivStatus === "positif" ? "arv" : "prep");
-  if (!s.med) { ctx.go(s.kind === "arv" ? "#/obat" : "#/prep"); return null; }
+export async function kepatuhan(ctx, [kind] = []) {
+  const list = await allMeds(), def = ctx.profile.hivStatus === "positif" ? "arv" : "prep";
+  const s = list.find((x) => x.kind === (kind || def)) || (kind ? null : list[0]);
+  if (!s) { ctx.go(isHiv(ctx.profile) ? "#/obat" : "#/obatku"); return null; }
   const a30 = s.adh30, now = new Date(); let month = now.getMonth(), year = now.getFullYear();
   const missed = s.doses.filter((d) => d.status === "terlewat").slice(-5).reverse();
   const cal = () => { const first = new Date(year, month, 1), lead = (first.getDay() + 6) % 7, days = new Date(year, month + 1, 0).getDate(); const cells = Array(lead).fill(`<span class="day d-none"></span>`);
     for (let d = 1; d <= days; d++) { const key = ymd(new Date(year, month, d)), list = a30.byDate[key] || s.doses.filter((x) => x.date === key);
-      let c = "d-future"; if (key < (s.med.startDate || "")) c = "d-none"; else if (key === ymd()) c = list.length ? "d-ok" : "d-today"; else if (key < ymd()) c = !list.length || list.some((x) => x.status === "terlewat") ? "d-miss" : list.some((x) => x.status !== "tepat") ? "d-late" : "d-ok";
+      let c = "d-future"; if (key < trackedFrom(s.med) || !dueOn(s.med, key)) c = "d-none"; else if (key === ymd()) c = list.length ? "d-ok" : "d-today"; else if (key < ymd()) c = !list.length || list.some((x) => x.status === "terlewat") ? "d-miss" : list.some((x) => x.status !== "tepat") ? "d-late" : "d-ok";
       cells.push(`<span class="day ${c}">${d}</span>`); } return cells.join(""); };
   const render = () => page({ title: "Kepatuhan minum obat", back: "#/kesehatanku", body: `
+    ${list.length > 1 ? `<div class="chips">${list.map((x) => `<a class="chip" href="#/kepatuhan/${x.kind}" aria-pressed="${x.kind === s.kind}">${esc(x.name)}</a>`).join("")}</div>` : ""}
     <div class="grid3"><div class="card hero" style="padding:12px;gap:2px"><b style="font-size:24px">${a30.pct ?? "–"}%</b><span class="tiny" style="color:var(--on-dark)">30 hari terakhir</span></div>
       <div class="card" style="padding:12px;gap:2px"><b style="font-size:24px;color:var(--danger-ink)">${a30.missed}</b><span class="tiny muted">dosis terlewat</span></div>
       <div class="card" style="padding:12px;gap:2px"><b style="font-size:24px;color:var(--warn-ink2)">${a30.late}</b><span class="tiny muted">terlambat</span></div></div>
@@ -82,7 +86,7 @@ export async function kepatuhan(ctx) {
       <div class="grid7">${cal()}</div>
       <div class="chips tiny muted"><span class="row" style="gap:4px"><span class="dot" style="background:var(--p-tint2)"></span>Tepat waktu</span><span class="row" style="gap:4px"><span class="dot" style="background:#F8DFB5"></span>Terlambat</span><span class="row" style="gap:4px"><span class="dot" style="background:#F9D3C4"></span>Terlewat</span></div></section>
     ${missed.length ? `<section class="card"><b>Dosis terlewat</b>${missed.map((m) => `<div class="between small"><span>${fmtDate(m.date, true)}</span><span class="muted">${{ lupa: "Lupa", habis: "Obat habis", efek: "Efek samping", takut: "Takut ketahuan", lain: "Lainnya" }[m.reason] || "-"}</span></div>`).join("")}</section>` : ""}
-    <a class="card link" href="#/obat" style="flex-direction:row;align-items:center"><span class="flex1"><b>Jadwal: ${(s.med.times || []).join(", ")} · ${s.med.pillsPerDose || 1} butir</b><br><span class="small muted">Pengingat ulang 30 menit dan 2 jam</span></span><span class="btn sm ghost">Ubah</span></a>` });
+    <a class="card link" href="${s.kind === "arv" ? "#/obat" : s.kind === "prep" ? "#/prep" : "#/obatku/" + s.kind}" style="flex-direction:row;align-items:center"><span class="flex1"><b>Jadwal: ${(s.med.times || []).join(", ")} · ${s.med.pillsPerDose || 1} butir</b><br><span class="small muted">Pengingat ulang 30 menit dan 2 jam</span></span><span class="btn sm ghost">Ubah</span></a>` });
   return { html: render(), mount(r) { onAct(r, { m: (el) => { month += Number(el.dataset.d); if (month < 0) { month = 11; year--; } if (month > 11) { month = 0; year++; } r.innerHTML = render(); } }); } };
 }
 
@@ -100,12 +104,12 @@ export async function catatan(ctx) {
         <p class="small muted">${last ? (last.undetectable ? "Virus terkendali. Teruskan minum obat setiap hari supaya tetap begini." : "Bicarakan hasil ini dengan petugas dan pendampingmu. Kepatuhan minum obat sangat menentukan.") : "Tambahkan hasil lab dari layanan dengan tombol +."}</p>${chart()}</section>
       <div class="grid2"><div class="card" style="padding:12px;gap:2px"><span class="tiny muted">CD4 terakhir</span><b style="font-size:18px">${cd4 ? esc(cd4.value) : "–"}</b><span class="tiny muted">${cd4 ? fmtDate(cd4.date) : ""}</span></div>
         <div class="card" style="padding:12px;gap:2px"><span class="tiny muted">Regimen saat ini</span><b style="font-size:16px">${esc(med?.regimen || "–")}</b><span class="tiny muted">${med?.startDate ? "Sejak " + fmtDate(med.startDate) : ""}</span></div></div>
-      <section class="card"><b>Riwayat hasil lab</b>${labs.length ? labs.map((l) => `<div class="between small"><span>${{ vl: "Viral load", cd4: "CD4", hbsag: "Hepatitis B", hcv: "Hepatitis C", sifilis: "Sifilis", lain: "Lainnya" }[l.type] || l.type} · ${fmtDate(l.date)}${l.by !== ctx.user.uid ? ` <span class="badge gray">dicatat pendamping</span>` : ""}</span><span><b>${l.undetectable ? "Tidak terdeteksi" : esc(l.value)}</b> <button class="btn sm gray" style="min-height:32px" data-act="del" data-id="${l.id}" aria-label="Hapus">×</button></span></div>`).join("") : `<span class="small muted">Belum ada.</span>`}</section>
+      <section class="card"><b>Riwayat hasil lab</b>${labs.length ? labs.map((l) => `<div class="between small"><span>${{ vl: "Viral load", cd4: "CD4", hbsag: "Hepatitis B", hcv: "Hepatitis C", sifilis: "Sifilis", dahak: "Dahak TB", hbvdna: "HBV DNA", alt: "ALT (fungsi hati)", lain: "Lainnya" }[l.type] || l.type} · ${fmtDate(l.date)}${l.by !== ctx.user.uid ? ` <span class="badge gray">dicatat pendamping</span>` : ""}</span><span><b>${l.undetectable ? "Tidak terdeteksi" : esc(l.value)}</b> <button class="btn sm gray" style="min-height:32px" data-act="del" data-id="${l.id}" aria-label="Hapus">×</button></span></div>`).join("") : `<span class="small muted">Belum ada.</span>`}</section>
       <section class="card soft"><span class="small" style="color:var(--p-ink)">Foto dokumen tidak disimpan di versi gratis ini (butuh Firebase Storage berbayar). Simpan dokumen aslimu di tempat aman.</span></section>
       <button class="btn ghost" data-act="print">${icon.book} Ringkasan untuk dokter (cetak/PDF)</button>` }),
     mount(r) { onAct(r, {
       add: async () => { const v = await modal(`<form class="stack"><h2>Tambah hasil lab</h2>
-          <div class="field"><label class="lbl">Jenis</label><select class="in" name="type"><option value="vl">Viral load</option><option value="cd4">CD4</option><option value="hbsag">Hepatitis B</option><option value="hcv">Hepatitis C</option><option value="sifilis">Sifilis</option><option value="lain">Lainnya</option></select></div>
+          <div class="field"><label class="lbl">Jenis</label><select class="in" name="type"><option value="vl">Viral load</option><option value="cd4">CD4</option><option value="hbsag">Hepatitis B</option><option value="hcv">Hepatitis C</option><option value="sifilis">Sifilis</option><option value="dahak">Dahak TB</option><option value="hbvdna">HBV DNA</option><option value="alt">ALT (fungsi hati)</option><option value="lain">Lainnya</option></select></div>
           <div class="field"><label class="lbl">Tanggal</label><input class="in" name="date" type="date" max="${ymd()}" value="${ymd()}" required></div>
           <div class="field"><label class="lbl">Hasil (angka atau teks)</label><input class="in" name="value" placeholder="Contoh: 40 atau reaktif"></div>
           <label class="row small"><input type="checkbox" name="und" value="1"> Tidak terdeteksi</label>

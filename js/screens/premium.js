@@ -1,5 +1,6 @@
 // Layanan Premium untuk pasien: cari nakes, profil & ulasan, pesan, lacak pesanan (dialihkan otomatis bila
 // tidak direspons), bayar lewat Mayar, chat konsultasi terenkripsi, dan beri rating. Juga layar chat konsultasi untuk nakes.
+import { LOC } from "../lang.js";
 import { auth, EmailAuthProvider, reauthenticateWithCredential, db, doc, onSnapshot, setDoc } from "../firebase.js";
 import { page, esc, onAct, toast, modal, confirmBox, icon, railHtml, ico } from "../ui.js";
 import { ensureKeys, peerHasKey, clearPeerCache } from "../crypto.js";
@@ -74,7 +75,7 @@ async function book(ctx, p, s, { auto = false, st } = {}) {
     <button class="btn" data-val="__form">Kirim pesanan</button></form>`);
   if (!v) return;
   try {
-    const id = await P.createOrder({ provider: p, service: s, alias: alias(ctx), schedule: v.schedule ? new Date(v.schedule).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "", auto, respondSec: st?.respondSec || 180 });
+    const id = await P.createOrder({ provider: p, service: s, alias: alias(ctx), schedule: v.schedule ? new Date(v.schedule).toLocaleString(LOC, { dateStyle: "medium", timeStyle: "short" }) : "", auto, respondSec: st?.respondSec || 180 });
     ctx.go("#/pesanan/" + id);
   } catch (e) { console.warn(e); toast("Pesanan gagal dibuat. Nakes mungkin baru saja offline; coba nakes lain."); }
 }
@@ -96,7 +97,7 @@ export async function nakes(ctx, [id]) {
       <button class="btn ${P.isOnline(p) ? "" : "gray"}" data-act="book" data-id="${esc(s.id)}" ${P.isOnline(p) ? "" : "disabled"}>${P.isOnline(p) ? "Pesan" : "Nakes sedang offline"}</button></section>`).join("") || `<p class="small muted">Belum ada layanan.</p>`}
     <h2>Ulasan pasien</h2>
     ${reviews.slice(0, 30).map((rv) => `<section class="card" style="gap:4px"><div class="between"><b class="small">${esc(rv.alias || "Pasien")}</b><span class="stars">${"★".repeat(rv.stars)}<span class="muted">${"★".repeat(5 - rv.stars)}</span></span></div>
-      <span class="tiny muted">${esc(rv.svcName || "")} · ${new Date(rv.at).toLocaleDateString("id-ID", { dateStyle: "medium" })}</span>${rv.text ? `<p class="small" style="margin:0">${esc(rv.text)}</p>` : ""}</section>`).join("") || `<p class="small muted">Belum ada ulasan.</p>`}` });
+      <span class="tiny muted">${esc(rv.svcName || "")} · ${new Date(rv.at).toLocaleDateString(LOC, { dateStyle: "medium" })}</span>${rv.text ? `<p class="small" style="margin:0">${esc(rv.text)}</p>` : ""}</section>`).join("") || `<p class="small muted">Belum ada ulasan.</p>`}` });
   return { html: render(), mount(r) {
     hydrateImages(r);
     ctx.cleanup.push(P.watchProvider(id, (x) => { if (x) { p = x; r.innerHTML = render(); hydrateImages(r); } }));
@@ -188,7 +189,7 @@ async function pesananList(ctx) {
   let orders = [];
   const render = () => page({ title: "Pesananku", back: "#/premium", nav: "beranda", body: `
     ${orders.map((o) => `<a class="card link" href="#/pesanan/${esc(o.id)}" style="gap:4px"><div class="between"><b>${esc(o.svcName)}</b><b class="nowrap">${P.rp(o.price)}</b></div>
-      <span class="small"><span class="ostat s-${o.status}">${P.STATUS_LABEL[o.status] || o.status}</span> · ${new Date(o.createdAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span></a>`).join("") ||
+      <span class="small"><span class="ostat s-${o.status}">${P.STATUS_LABEL[o.status] || o.status}</span> · ${new Date(o.createdAt).toLocaleString(LOC, { dateStyle: "medium", timeStyle: "short" })}</span></a>`).join("") ||
       `<div class="card soft"><b>Belum ada pesanan.</b><a class="btn" href="#/premium">Cari nakes</a></div>`}` });
   let checked = false;
   return { html: render(), mount(r) { ctx.cleanup.push(P.watchMyOrders((x) => { orders = x; r.innerHTML = render();

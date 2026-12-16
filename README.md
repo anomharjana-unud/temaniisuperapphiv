@@ -77,6 +77,24 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 - Konten edukasi, FAQ, kuis, layanan, dan hadiah **tidak perlu diubah di kode**. Kelola dari **Panel Admin**.
 - Setiap kali file diubah, naikkan `CACHE` di `sw.js` (misalnya `temanii-v2`) agar pengguna mendapat versi terbaru.
 
+## Fitur versi 7
+
+- **Topik kesehatan** (`#/topik`): pengguna memilih yang ingin dijaga. HIV menjadi salah satu pilihan.
+- **TB, sifilis, hepatitis B, IMS**: skrining (`#/tb`, `#/ims`, `#/sifilis`, `#/hepatitis`) dan rencana pengobatan (`#/rawat`) berisi jadwal, obat, tanda bahaya, dan PMO.
+- **PTM**: cek jantung & gula (`#/cek-jantung`), hasil ukur (`#/ukur`), asma & PPOK (`#/paru`), deteksi dini kanker (`#/kanker`).
+- **Dua masa depan** (`#/masa-depan`) dan **rencana aksi** (`#/rencana`).
+- **Semua obat** (`#/obatku`): harian atau hari tertentu, stok, dan alarm.
+- **Dua bahasa**: pilihan di sambutan, halaman masuk, dan Tampilan & aksesibilitas. Panel admin, pendamping, dan mitra tetap berbahasa Indonesia.
+
+| Berkas | Isi |
+|---|---|
+| `js/care.js` | Algoritme skrining dan rencana pengobatan (teks dua bahasa) |
+| `js/risk.js` | Model risiko, klasifikasi, dan sumber angka |
+| `js/lang.js`, `js/translate.js`, `js/en.js` | Bahasa: teks baru memakai `L("id", "en")`; layar lama diterjemahkan lewat kamus `en.js` |
+| `js/screens/care.js`, `meds.js`, `ptm.js`, `future.js` | Layar baru |
+
+Mengubah teks Indonesia di layar lama? Ubah juga kuncinya di `js/en.js`. Bila tidak cocok, teks itu tampil dalam bahasa Indonesia.
+
 ## Fitur versi 6
 
 - **Nilai Temanii** (`#/nilai`): rating 5 bintang, saran & masukan (anonim atau nama samaran, langsung tampil), dan kuesioner MAUQ + penerimaan + NPS. Ajakan menilai muncul di Beranda setelah 14 hari.
@@ -213,7 +231,7 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 
 ## Merilis versi baru (agar aplikasi terpasang ikut diperbarui)
 
-1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v6.0` → `temanii-v6.1`. Langkah ini yang memicu pembaruan di HP.
+1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v7.0` → `temanii-v7.1`. Langkah ini yang memicu pembaruan di HP.
 2. Commit dan push. GitHub Pages butuh hingga ±10 menit untuk menyebarkan file baru.
 3. Di HP pengguna, aplikasi memeriksa versi baru setiap kali dibuka atau kembali aktif, dan setiap 30 menit. Bila ada, muncul bilah **"Versi baru Temanii sudah siap · Muat ulang"**. Jika diabaikan, versi baru tetap terpakai saat aplikasi dibuka berikutnya.
 4. Nama, ikon, dan warna di `manifest.webmanifest` diperbarui oleh sistem HP sendiri. Di Android bisa butuh hingga sehari; di iPhone baru berubah setelah aplikasi dipasang ulang.

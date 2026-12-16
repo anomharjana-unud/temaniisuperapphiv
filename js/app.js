@@ -15,6 +15,8 @@ import { syncReminders, catchUp, stopReminders } from "./reminders.js";
 import { unlockAudio } from "./alarm.js";
 import { stopSpeak } from "./a11y.js";
 import { trackVisit, trackActive } from "./usage.js";
+import { EN, LANG } from "./lang.js";
+import { topicsOf } from "./care.js";
 
 document.title = APP.disguiseName;
 
@@ -24,10 +26,12 @@ const R = {
   daftar: ["onboarding", "daftar", { public: true }], profil: ["onboarding", "profil"], status: ["onboarding", "status"],
   beranda: ["home", "beranda"], kesehatanku: ["home", "kesehatanku"], menu: ["home", "menu"],
   skrining: ["screening", "skrining"], "hasil-skrining": ["screening", "hasil"], tes: ["screening", "tes"],
-  "cegah": ["prevention", "berandaCegah"], prep: ["prevention", "prep"], "ajak-tes": ["prevention", "ajakTes"], pep: ["prevention", "pep"], ims: ["prevention", "ims"], undangan: ["prevention", "undangan", { any: true }],
+  "cegah": ["prevention", "berandaCegah"], prep: ["prevention", "prep"], "ajak-tes": ["prevention", "ajakTes"], pep: ["prevention", "pep"], undangan: ["prevention", "undangan", { any: true }],
   obat: ["treatment", "obat"], kepatuhan: ["treatment", "kepatuhan"], catatan: ["treatment", "catatan"], "baru-tahu": ["treatment", "baruTahu"],
   "mulai-arv": ["treatment", "mulaiArv"], kembali: ["treatment", "kembali"], pindah: ["treatment", "pindah"], dosis: ["treatment", "dosisHarian"],
-  efek: ["clinical", "efek"], tb: ["clinical", "tb"], hamil: ["clinical", "hamil"], napza: ["clinical", "napza"],
+  topik: ["care", "topik"], tb: ["care", "tb"], ims: ["care", "ims"], sifilis: ["care", "sifilis"], hepatitis: ["care", "hepatitis"], rawat: ["care", "rawat"], obatku: ["meds", "obatku"],
+  "cek-jantung": ["ptm", "cekJantung"], ukur: ["ptm", "ukur"], paru: ["ptm", "paru"], kanker: ["ptm", "kanker"], "masa-depan": ["future", "masaDepan"], rencana: ["future", "rencana"],
+  efek: ["clinical", "efek"], hamil: ["clinical", "hamil"], napza: ["clinical", "napza"],
   srq: ["mental", "srq"], "srq-hasil": ["mental", "srqHasil"], kualitas: ["mental", "kualitas"],
   chat: ["chat", "userChat"], asisten: ["assistant", "asisten"], dukungan: ["support", "dukungan"], edukasi: ["support", "edukasi"],
   komunitas: ["chat", "komunitas"], ruang: ["chat", "ruang"], post: ["chat", "komunitas"],
@@ -60,6 +64,8 @@ export const ctx = {
 let root = $("#app");
 bindHelp(); applyA11y();
 ["(prefers-reduced-motion: reduce)", "(prefers-contrast: more)"].forEach((q) => matchMedia(q).addEventListener?.("change", () => applyA11y()));
+document.documentElement.lang = LANG;
+const trReady = EN ? import("./translate.js").then((m) => m.startTranslate()).catch((e) => console.warn("bahasa", e)) : null;
 let ready = false;
 
 function homeFor(p) {
@@ -70,13 +76,14 @@ function homeFor(p) {
   // akun mitra tidak wajib mengisi profil pasien
   if (!p.birthDate && (ctx.partner || localStorage.getItem("t_intent") === "mitra")) return ctx.partner && ctx.partner.status !== "draft" ? "#/mitra" : "#/mitra-daftar";
   if (!p.birthDate) return "#/profil";
-  if (!p.hivStatus) return "#/status";
+  if (!topicsOf(p).length) return "#/topik";
+  if (!p.hivStatus && topicsOf(p).includes("hiv")) return "#/status";
   return "#/beranda";
 }
 
 let seq = 0;
 async function route() {
-  if (!ready) return;
+  if (!ready) return; await trReady;
   const my = ++seq; closeTour(); stopSpeak(); document.querySelector(".help-sheet")?.remove();
   ctx.cleanup.forEach((f) => { try { f(); } catch {} }); ctx.cleanup = [];
   let [seg = "", ...params] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map(decodeURIComponent);
@@ -87,10 +94,10 @@ async function route() {
   if (!ctx.user && !opt.public && !opt.any) { ctx.go("#/masuk"); return; }
   if (ctx.user && opt.public) { ctx.go(homeFor(ctx.profile)); return; }
   const partnerMode = !!(ctx.partner || localStorage.getItem("t_intent") === "mitra") && !ctx.profile?.birthDate;
-  if (ctx.user && !ctx.isStaff && !["profil", "status", "privasi", "undangan"].includes(seg)
+  if (ctx.user && !ctx.isStaff && !["profil", "status", "topik", "privasi", "undangan"].includes(seg)
     && !(partnerMode && ["mitra", "mitra-daftar", "konsultasi", "pesanan", "tampilan", "nakes", "premium", "baca", "info", "pengingat", "nilai"].includes(seg))) {
     const need = homeFor(ctx.profile);
-    if (need === "#/profil" || need === "#/status") { if (location.hash !== need) { ctx.go(need); return; } }
+    if (["#/profil", "#/status", "#/topik"].includes(need)) { if (location.hash !== need) { ctx.go(need); return; } }
   }
   if (opt.staff && !ctx.isStaff) { ctx.go("#/beranda"); return; }
   if (opt.admin && !ctx.isAdmin) { ctx.go(homeFor(ctx.profile)); return; }
@@ -102,7 +109,9 @@ async function route() {
     const s = await m[fn](ctx, params);
     if (!s || my !== seq) return; // layar lain sudah dibuka selama memuat
     root.className = s.wide ? "wide" : "";
-    root.innerHTML = s.html;
+    // Dasbor pendamping, admin, dan mitra hanya tersedia dalam bahasa Indonesia.
+    const idOnly = EN && ["staff", "admin", "adminpremium", "builder", "report", "partner"].includes(mod); root.toggleAttribute("data-notr", idOnly); root.lang = idOnly ? "id" : "";
+    root.innerHTML = (idOnly ? `<p class="id-only" lang="en">This area is available in Indonesian only.</p>` : "") + s.html;
     setViewing(null);
     s.mount?.(root);
     labelTables(root);

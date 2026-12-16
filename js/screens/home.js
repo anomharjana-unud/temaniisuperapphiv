@@ -11,11 +11,40 @@ import { page, esc, onAct, icon, ico, quickExitBtn } from "../ui.js";
 import { fmtDate, fmtShort, daysBetween, addDays, ymd, parseYmd } from "../util.js";
 import { ftile, resetTiles, GROUPS, CAT, FI } from "../features.js";
 import { isStandalone, showInstallChoice } from "../install.js";
-import { medState, doseCard, yesterdayPrompt, stockCard, doseHandlers, syncReminders } from "./parts.js";
+import { L } from "../lang.js";
+import { topicsOf, isHiv, agenda } from "../care.js";
+import { condCard } from "./care.js";
+import { listConditions, getPlan } from "../store.js";
+import { allMeds, medState, doseCard, yesterdayPrompt, stockCard, doseHandlers, syncReminders } from "./parts.js";
 
 const tiles = () => { resetTiles(); return `<div class="fgrid" style="grid-template-columns:repeat(4,minmax(0,1fr))">${ftile("premium", "Konsultasi", "#/premium", "tes")}${ftile("ai", "Tanya AI", "#/asisten", "dukung")}${ftile("komunitas", "Komunitas", "#/komunitas", "dukung")}${ftile("edukasi", "Edukasi", "#/edukasi", "lain")}</div>`; };
 
+/** Kartu untuk topik di luar HIV: rencana pengobatan, dosis, dan langkah berikutnya. */
+async function careHome(p, who) {
+  const T = topicsOf(p).filter((t) => t !== "hiv"), [conds, meds, ptm, aksi, scr] = await Promise.all([listConditions().catch(() => []), allMeds().catch(() => []), getPlan("ptm").catch(() => null), getPlan("aksi").catch(() => null), listItems("screenings", undefined, 300)]);
+  const ag = agenda(conds), on = conds.filter((c) => c.active !== false), own = meds.filter((s) => !["arv", "prep", "pep"].includes(s.kind) || (who === "umum")), has = (codes) => on.some((c) => codes.includes(c.id)), last = (t, d) => scr.some((s) => s.type === t && Date.now() - s.at < d * 864e5);
+  const link = (h, t, s, fi, cls = "") => `<a class="card link ${cls}" href="${h}" style="flex-direction:row;align-items:center;gap:12px"><span class="fi sm ${CAT.pantau}">${FI[fi]}</span><span class="flex1"><b>${t}</b><br><span class="small muted">${s}</span></span>${icon.next}</a>`;
+  const hero = (h, lab, t, s) => `<a class="card hero link" href="${h}"><span class="label">${lab}</span><span class="big">${t}</span><span class="note">${s}</span></a>`;
+  const open = own.filter((s) => s.slots.some((x) => !x.dose)), doses = own.filter((s) => s.slots.length).sort((a, b) => open.includes(b) - open.includes(a)), out = [...doses.slice(0, 3).map((s, i) => doseCard(s, { hero: who === "umum" && i === 0 && open.includes(s) }) + yesterdayPrompt(s))];
+  if (doses.length > 3) out.push(link("#/obatku", L(`${doses.length - 3} obat lain hari ini`, `${doses.length - 3} more medicines today`), L("Lihat semua", "See all"), "obat"));
+  own.filter((s) => s.stock != null && s.stock <= APP.clinical.stockWarnDays).slice(0, 2).forEach((s) => out.push(link("#/obatku/" + s.kind, L(`${esc(s.name)} tinggal ${s.stock} hari`, `${esc(s.name)}: ${s.stock} days left`), L("Jadwalkan ambil obat", "Plan a refill"), "obat", "warn")));
+  on.sort((a, b) => ((ag.find((e) => e.code === a.id)?.date || "9") < (ag.find((e) => e.code === b.id)?.date || "9") ? -1 : 1)).slice(0, 3).forEach((c) => out.push(condCard(c, ag)));
+  if (aksi?.habits?.length) out.push(link("#/rencana", L("Rencana aksi hari ini", "Today's action plan"), L(`${aksi.habits.length} kebiasaan`, `${aksi.habits.length} habits`), "rencana"));
+  if (T.includes("jantung") && ptm?.b && ptm.sim && !ptm.b.cvd) { const [{ toBase }, R] = await Promise.all([import("./ptm.js"), import("../risk.js")]), o = R.project(toBase(ptm.b, p), ptm.sim), a = R.heartAge(o.now, p.sex, o.model), b = R.heartAge(o.plan, p.sex, o.model);
+    out.push(`<a class="card link mini" href="#/masa-depan"><span class="flex1"><b>${L("Umur jantungmu", "Your heart age")}</b><br><span class="small muted">${L("Sekarang, dan bila rencanamu jalan", "Now, and if your plan works")}</span></span><b class="mh a">${a}</b>${icon.next}<b class="mh b">${b}</b></a>`); }
+  const todo = [];
+  if (T.includes("jantung")) { if (!ptm?.b) todo.push(["#/cek-jantung", L("Cek jantung & gula", "Heart & sugar check"), L("3 menit. Lihat umur jantung dan dua masa depanmu", "3 minutes. See your heart age and two futures"), "jantung"]); else if (!aksi?.habits?.length) todo.push([ptm.b.cvd ? "#/rencana" : "#/masa-depan", ptm.b.cvd ? L("Susun rencana aksi", "Make an action plan") : L("Lihat dua masa depanmu", "See your two futures"), L("Geser kebiasaanmu dan lihat perubahannya", "Slide your habits and watch what changes"), "masadepan"]); }
+  if (T.includes("tb") && !has(["tb"]) && !last("tb", 180)) todo.push(["#/tb", L("Skrining TB", "TB screening"), L("7 pertanyaan singkat", "7 short questions"), "tb"]);
+  if (T.includes("ims") && !has(["ims", "sifilis"]) && !last("ims", 90)) todo.push(["#/ims", L("Cek gejala IMS", "Check for STI symptoms"), L("Rahasia, 1 menit", "Private, 1 minute"), "ims"]);
+  if (T.includes("hepb") && !has(["hepb", "vaksinhb"]) && !last("hepb", 3650)) todo.push(["#/hepatitis", L("Hepatitis B", "Hepatitis B"), L("Cek risiko atau baca hasil tesmu", "Check your risk or read your result"), "hepb"]);
+  if (T.includes("paru") && !last("paru", has(["asma"]) ? 30 : 365)) todo.push(["#/paru", L("Cek napas & paru", "Breathing & lung check"), L("4 pertanyaan", "4 questions"), "paru"]);
+  if (T.includes("kanker") && !last("kanker", 180)) todo.push(["#/kanker", L("Deteksi dini kanker", "Early cancer detection"), L("Jadwal tes dan SADARI", "Test schedule and self-check"), "pita"]);
+  const solo = who === "umum" && !open.length; todo.forEach(([h, t, s, fi], i) => out.push(solo && i === 0 ? hero(h, L("LANGKAH BERIKUTNYA", "NEXT STEP"), t, s) : link(h, t, s, fi)));
+  if (who === "umum" && !out.length) out.push(hero("#/ukur", L("SEMUA TERKINI", "ALL UP TO DATE"), L("Skriningmu sudah lengkap", "Your screenings are complete"), L("Catat hasil ukur atau lihat riwayatmu", "Log a measurement or see your history")));
+  return out.join("");
+}
 export async function persona(p) {
+  if (p.topics?.length && !p.topics.includes("hiv") && !isHiv(p)) return p.pregnancy?.active ? "hamil" : "umum";
   if (p.hivStatus === "baru") return "baru";
   if (p.pregnancy?.active) return "hamil";
   if (p.hivStatus === "positif") return "arv";
@@ -25,7 +54,7 @@ export async function persona(p) {
 export async function beranda(ctx) {
   const p = ctx.profile, who = await persona(p);
   const [arv, prep, ck, labs, msg] = await Promise.all([
-    (who === "arv" || who === "hamil") ? medState("arv") : null,
+    (who === "arv" || (who === "hamil" && isHiv(p))) ? medState("arv") : null,
     who === "cegah" ? medState("prep") : null,
     getCheckin(), listItems("labs"), who === "cegah" ? getMed("preplen").catch(() => null) : null
   ]);
@@ -36,7 +65,9 @@ export async function beranda(ctx) {
   const vl = labs.find((l) => l.type === "vl");
   let body = "";
 
-  if (who === "arv" || who === "hamil") {
+  if (who === "umum" || (who === "hamil" && !isHiv(p))) {
+    if (who === "hamil") body += `<a class="card hero link" href="#/hamil"><span class="label">KEHAMILAN · MINGGU KE-${esc(p.pregnancy.weeks || "?")}</span><span class="big">Lindungi dirimu dan si kecil</span><span class="note">Lihat daftar pemeriksaan kehamilan</span></a>`;
+  } else if (who === "arv" || who === "hamil") {
     if (who === "hamil") body += `<a class="card hero link" href="#/hamil"><span class="label">KEHAMILAN · MINGGU KE-${esc(p.pregnancy.weeks || "?")}</span><span class="big">Lindungi dirimu dan si kecil</span><span class="note">Lihat daftar pemeriksaan kehamilan</span></a>`;
     body += arv.med ? doseCard(arv, { hero: who !== "hamil" }) + yesterdayPrompt(arv)
       : `<a class="card hero link" href="#/obat"><span class="label">MULAI</span><span class="big">Atur jadwal minum ARV</span><span class="note">Pengingat, stok obat, dan kalender kepatuhan</span></a>`;
@@ -58,6 +89,8 @@ export async function beranda(ctx) {
   } else {
     body += `<a class="card hero link" href="#/baru-tahu"><span class="label">LANGKAH AWALMU</span><span class="big">Menuju pengobatan, bersama pendamping</span><span class="note">Lihat 4 langkah dan kunjungan pertama</span></a>`;
   }
+  body += await careHome(p, who === "hamil" && !isHiv(p) ? "umum" : who);
+  if (!p.topics?.length) body += `<a class="card link soft" href="#/topik" style="flex-direction:row;align-items:center"><span class="flex1"><b>${L("Baru: jaga kesehatan lainnya juga", "New: look after more of your health")}</b><br><span class="small muted">${L("TB, sifilis, hepatitis B, jantung, gula, paru, dan kanker", "TB, syphilis, hepatitis B, heart, sugar, lungs, and cancer")}</span></span>${icon.next}</a>`;
   const nUnread = unread();
   if (p.companionId && nUnread) body += `<a class="card link soft" href="#/chat" style="flex-direction:row;align-items:center"><span class="flex1"><b>${nUnread} pesan baru dari ${esc(p.companionName || "pendamping")}</b><br><span class="small muted">Terenkripsi end-to-end · ketuk untuk membaca</span></span>${icon.next}</a>`;
   body += carousel(hl) + tiles() + (ctx.isStaff ? "" : rateInvite(p));
@@ -110,17 +143,22 @@ export async function kesehatanku(ctx) {
   const mine = ins.filter((x) => forAudience(x, p)).map((x) => { const last = scr.find((s) => s.iid === x.id), due = dueOf(x, last); return { x, last, late: !last || (due && due < new Date()) }; });
   mine.filter((m) => m.last && m.late).slice(0, 3).forEach((m) => attention.push([`#/instrumen/${encodeURIComponent(m.x.id)}`, `Waktunya isi lagi: ${esc(m.x.title)}`, "Isi"]));
   const vl = labs.find((l) => l.type === "vl");
-  const since = (x) => (x ? `${daysBetween(new Date(x.at), new Date())} hari lalu` : "Belum pernah");
+  const since = (x) => { if (!x) return "Belum pernah"; const n = daysBetween(new Date(x.at), new Date()); return n ? `${n} hari lalu` : "Hari ini"; };
+  const [conds, T] = [await listConditions().catch(() => []), topicsOf(p)], late = agenda(conds).filter((e) => e.late); late.slice(0, 3).forEach((e) => attention.push(["#/rawat/" + e.code, e.t, L("Lihat", "View")]));
   resetTiles();
   const sec = (title, cat, items) => `<section class="fsec ${CAT[cat]}"><h2>${title}</h2><div class="fgrid">${items.map(([k, l, h, sub]) => ftile(k, l, h, cat, { sub })).join("")}</div></section>`;
   return {
     html: page({ title: "Kesehatanku", sub: "Semua catatan dan pemantauan kesehatanmu", nav: "kesehatanku", body: `
       ${attention.length ? `<section class="card warn" style="gap:8px"><b style="font-size:13px;letter-spacing:.02em">PERLU PERHATIAN</b>${attention.map(([h, tx, cta]) => `<a class="list-row" href="${h}"><span class="dot" style="background:var(--amber)"></span><span class="flex1 small">${tx}</span><b class="small" style="color:var(--p)">${cta} ›</b></a>`).join("")}</section>` : ""}
       <a class="ftile wide ${CAT.pantau}" style="--i:0" href="#/riwayat"><span class="fi">${FI.riwayat}</span><span class="txt"><span class="fl">Riwayat & grafik skrining</span><span class="fs">Lihat perkembanganmu dan jadwal skrining berikutnya</span></span></a>
-      ${sec("Pengobatan dan pencegahan", "obat", [["obat", "Obat & stok", "#/obat", arv?.stock != null ? `${arv.stock} hari lagi` : ""], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["pengingat", "Alarm", "#/pengingat"], ["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["hamil", "Kehamilan", "#/hamil"], ["napza", "Napza lebih aman", "#/napza"]])}
-      ${sec("Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan", vl ? (vl.undetectable ? "VL tak terdeteksi" : "VL " + esc(vl.value)) : ""], ["efek", "Keluhan & efek samping", "#/efek"], ["tb", "Skrining TB", "#/tb", since(tb)], ["ims", "Cek IMS", "#/ims"], ["jiwa", "Kesehatan jiwa", "#/srq", since(srq)], ["kualitas", "Kualitas hidup", "#/kualitas", since(qol)]])}
+      ${[["jantung", sec("Jantung, gula, paru & kanker", "pantau", [["jantung", "Cek jantung & gula", "#/cek-jantung"], ["masadepan", "Dua masa depan", "#/masa-depan"], ["rencana", "Rencana aksi", "#/rencana"], ["ukur", "Tensi, gula & berat", "#/ukur"], ["paru", "Asma & PPOK", "#/paru"], ["pita", "Deteksi dini kanker", "#/kanker"]])],
+        ["tb", sec("TB, sifilis, hepatitis B & IMS", "cegah", [["tb", "Skrining TB", "#/tb", since(tb)], ["ims", "Cek IMS", "#/ims"], ["tes", "Hasil tes sifilis", "#/sifilis"], ["hepb", "Hepatitis B", "#/hepatitis"]])],
+        ["", sec("Pengobatan", "obat", [["rawat", "Rencana pengobatan", "#/rawat", conds.filter((c) => c.active !== false).length || ""], ["obat", "Obat & stok", "#/obatku", arv?.stock != null ? `${arv.stock} hari lagi` : ""], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["pengingat", "Alarm", "#/pengingat"], ["lab", "Hasil lab", "#/catatan", vl ? (vl.undetectable ? "VL tak terdeteksi" : "VL " + esc(vl.value)) : ""], ["efek", "Keluhan & efek samping", "#/efek"]])],
+        ["hiv", sec("HIV & pencegahan", "tes", [["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["tes", "Tes HIV", "#/tes"], ["hamil", "Kehamilan", "#/hamil"], ["napza", "Napza lebih aman", "#/napza"]])],
+        ["", sec("Kesejahteraan", "dukung", [["jiwa", "Kesehatan jiwa", "#/srq", since(srq)], ["kualitas", "Kualitas hidup", "#/kualitas", since(qol)]])]]
+        .map(([k, h], i) => [k === "" ? 5 : (k === "tb" ? ["tb", "ims", "hepb"] : k === "jantung" ? ["jantung", "paru", "kanker"] : [k]).some((x) => T.includes(x)) ? 0 : 9, i, h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]).join("")}
       ${mine.length ? `<section class="fsec ${CAT.pantau}"><h2>Skrining lainnya</h2><div class="stack">${mine.map((m) => `<a class="ftile wide" href="#/instrumen/${encodeURIComponent(m.x.id)}"><span class="fi">${FI.instrumen}</span><span class="txt"><span class="fl">${esc(m.x.title)}</span><span class="fs">${m.last ? since(m.last) : "Belum pernah"}</span></span></a>`).join("")}</div></section>` : ""}
-      ${sec("Perjalanan pengobatan", "tes", [["baru", "Baru tahu status", "#/baru-tahu"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"]])}` })
+      ${!T.includes("hiv") && !isHiv(p) ? "" : sec("Perjalanan pengobatan HIV", "tes", [["baru", "Baru tahu status", "#/baru-tahu"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"]])}` })
   };
 }
 

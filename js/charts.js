@@ -1,5 +1,6 @@
 // Grafik ringan tanpa pustaka: garis dengan tooltip, bar tersegmen 100%, dan pita harian.
 // Warna perasaan: skala divergen merah ↔ abu-abu ↔ biru (diuji untuk buta warna; label teks selalu menyertai).
+import { LOC } from "./lang.js";
 import { esc } from "./ui.js";
 
 export const MOOD_COLORS = ["#B42318", "#E2735F", "#C9C3C0", "#5B9BE6", "#1F5FA8"];
@@ -7,7 +8,7 @@ export const STATUS = {
   good: { c: "#0A8A1F", bg: "#E3F4E6", icon: "✓" }, warning: { c: "#A15C07", bg: "#FCEFD3", icon: "!" },
   serious: { c: "#C2410C", bg: "#FDE8DC", icon: "!" }, critical: { c: "#B91C1C", bg: "#FDE2E2", icon: "!!" }, info: { c: "#45517A", bg: "#E6E9F3", icon: "i" }
 };
-const fmtD = (t) => new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "2-digit" });
+const fmtD = (t) => new Date(t).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "2-digit" });
 
 /** Grafik garis satu seri. pts: [{t, v, label}]. Opsi: min, max, band [lo, hi, teks], ref [nilai, teks], unit, height. */
 export function lineChart(pts, { min = 0, max = 100, band = null, ref = null, height = 150, unit = "", color = "#B23A48", yTicks = null } = {}) {
@@ -55,8 +56,8 @@ export function segBar(parts) {
 /** Kolom per periode (satu seri). rows: [{l, v, full}]. Arahkan atau ketuk untuk melihat angkanya. */
 export function columns(rows, { color = "#B23A48", label = "", height = 130 } = {}) {
   const max = Math.max(1, ...rows.map((r) => r.v)), step = Math.max(1, Math.ceil(rows.length / 7)), last = rows[rows.length - 1];
-  return `<div class="cc" data-tipbox role="group" aria-label="${esc(label)}"><div class="cc-y"><span>${max.toLocaleString("id-ID")}</span><span>0</span></div><div class="cc-p" style="height:${height}px">${rows.map((r) => `<button type="button" data-tipcell="${esc(`${r.full || r.l}: ${r.v.toLocaleString("id-ID")}`)}" title="${esc(`${r.full || r.l}: ${r.v.toLocaleString("id-ID")}`)}" aria-label="${esc(`${r.full || r.l}: ${r.v}`)}"><i style="height:${(r.v / max) * 100}%;background:${color}"></i></button>`).join("")}</div>
-    <div class="cc-x">${rows.map((r, i) => `<span>${(rows.length - 1 - i) % step === 0 ? esc(r.l) : ""}</span>`).join("")}</div><span class="tiny muted" data-tipout>${last ? esc(`${last.full || last.l}: ${last.v.toLocaleString("id-ID")}`) : ""}</span></div>`;
+  return `<div class="cc" data-tipbox role="group" aria-label="${esc(label)}"><div class="cc-y"><span>${max.toLocaleString(LOC)}</span><span>0</span></div><div class="cc-p" style="height:${height}px">${rows.map((r) => `<button type="button" data-tipcell="${esc(`${r.full || r.l}: ${r.v.toLocaleString(LOC)}`)}" title="${esc(`${r.full || r.l}: ${r.v.toLocaleString(LOC)}`)}" aria-label="${esc(`${r.full || r.l}: ${r.v}`)}"><i style="height:${(r.v / max) * 100}%;background:${color}"></i></button>`).join("")}</div>
+    <div class="cc-x">${rows.map((r, i) => `<span>${(rows.length - 1 - i) % step === 0 ? esc(r.l) : ""}</span>`).join("")}</div><span class="tiny muted" data-tipout>${last ? esc(`${last.full || last.l}: ${last.v.toLocaleString(LOC)}`) : ""}</span></div>`;
 }
 /** Batang mendatar dengan label dan angka. rows: [{l, v, t}]; t = teks angka. */
 export function hbars(rows, { color = "#B23A48", max = null } = {}) {

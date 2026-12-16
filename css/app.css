@@ -858,3 +858,34 @@ details summary{cursor:pointer;min-height:32px}
 @media print{.staff aside,.sbar,.help-btn,.upd-bar{display:none!important}.staff .content{padding:0}.card,.kpi,.rp-hero{break-inside:avoid}.rp-hero{border:1px solid #999;background:#fff;color:#000}.rp-hero .small{color:#333}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 #ft .chip{white-space:nowrap;flex:none}
 #toast{width:max-content;max-width:min(90vw,420px)}
+
+/* ===== v7: topik, rencana pengobatan, simulasi, dua bahasa ===== */
+.langs{display:inline-flex;background:var(--chip);border:1px solid var(--line2);border-radius:14px;padding:3px;gap:2px;align-self:flex-start}.langs.mid{align-self:center}
+.langs button{min-height:40px;padding:0 16px;border:none;border-radius:11px;background:none;font-weight:700;font-size:13.5px;color:var(--muted)}.langs button[aria-pressed=true]{background:#fff;color:var(--p-dark);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
+.flow{list-style:none;margin:0;padding:0;counter-reset:f;display:flex;flex-direction:column}.flow li{counter-increment:f;position:relative;padding:0 0 16px 42px;display:flex;flex-direction:column;gap:2px}
+.flow li::before{content:counter(f);position:absolute;left:0;top:-3px;width:28px;height:28px;border-radius:14px;background:var(--p-tint2);color:var(--p-dark);font-weight:700;font-size:13px;display:grid;place-items:center}.flow li:not(:last-child)::after{content:"";position:absolute;left:13px;top:27px;bottom:4px;width:2px;background:var(--p-line)}
+.src{font-size:12.5px;color:var(--muted)}.src summary{min-height:40px;display:flex;align-items:center;font-weight:600;cursor:pointer}.src summary::before{content:"+";margin-right:8px;font-weight:700}.src[open] summary::before{content:"–"}.src a{display:block;padding:8px 0;border-top:1px solid var(--line);color:var(--ink2);line-height:1.45}
+details.card summary{cursor:pointer;min-height:28px}details.card[open] summary{margin-bottom:10px}
+.opt.tp{padding:12px}.opt.tp .box{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid #A8999A;display:grid;place-items:center}.opt.tp[aria-pressed=true] .box{background:var(--p);border-color:var(--p);color:#fff}
+.fi.xs{width:36px;height:36px;flex:none;border-radius:11px;background:var(--p-tint);color:var(--p);display:grid;place-items:center}.fi.xs svg{width:22px;height:22px}.fi.sm:not([class*=" c-"]){background:var(--p-tint);color:var(--p)}
+a.chip{text-decoration:none;display:inline-flex;align-items:center}
+.bar2{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.2)}.bar2 i{display:block;height:100%;border-radius:6px;background:var(--accent-dark)}.bar2 em{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;opacity:.8}
+.res-g{gap:0}.res{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line3)}.res:last-child{border:none}.res b{font-size:18px;text-align:right}.res .stb{grid-column:1/-1;justify-self:start}
+input[type=range]{width:100%}
+.fut{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr 1fr;background:#fff;border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 8px 24px -14px rgba(74,22,32,.4)}
+.fut-c{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"t t" "h n" "h u";align-items:center;column-gap:8px;padding:12px 10px 8px 14px}.fut-c.a{background:#FBEEF0;color:#6B1E2A}.fut-c.b{background:#E8F0F9;color:#173F69}
+.fut-t{grid-area:t;font-size:12.5px;font-weight:700}.fut-n{grid-area:n;font-size:34px;font-weight:800;line-height:1;align-self:end;font-variant-numeric:tabular-nums}.fut-c .tiny{grid-area:u;align-self:start}
+.hrt{grid-area:h;width:64px;animation:beat 1.2s infinite}.hrt .vs{transition:stroke-width .35s}@keyframes beat{0%,28%,100%{transform:scale(1)}14%{transform:scale(1.07)}}
+.fut p{grid-column:1/-1;margin:0;padding:10px 14px 12px;font-size:13.5px;line-height:1.45;min-height:60px}
+.d100{display:grid;grid-template-columns:repeat(20,1fr);gap:3px}.d100 i{aspect-ratio:1;border-radius:50%;background:var(--line3);transition:background .3s}.d100 .x{background:#B23A48}.d100 .s{background:#2F6FB5}
+.lgd{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2)}.lgd span{display:inline-flex;align-items:center;gap:6px}.lgd i{width:10px;height:10px;border-radius:5px}
+.sl{gap:4px}.eff{font-size:12.5px;font-weight:700;color:var(--good-ink);background:var(--good-bg);border-radius:10px;padding:5px 9px;white-space:nowrap}.eff:empty{display:none}
+.lc-b{font-size:13px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px}
+.fact{flex-direction:row;align-items:center;gap:14px}.fact b{font-size:22px;color:var(--p-dark);flex:none;max-width:48%}.grid2 .fact{flex-direction:column;align-items:flex-start;gap:4px;padding:14px}.grid2 .fact b{max-width:100%;font-size:20px}
+.hbt{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border:1px solid var(--line2);border-radius:14px;background:#fff;text-align:left;font-weight:600;font-size:14px;color:var(--ink)}.hbt .box{flex:none;width:28px;height:28px;border-radius:14px;border:2px solid #A8999A;display:grid;place-items:center}.hbt.on{background:#E8F0F9;border-color:#2F6FB5}.hbt.on .box{background:#2F6FB5;border-color:#2F6FB5;color:#fff}
+.wk{display:grid;grid-template-columns:minmax(0,1fr) repeat(7,24px);gap:8px 5px;align-items:center;justify-items:center}.wk>.small{justify-self:start;line-height:1.3}.wk i{width:20px;height:20px;border-radius:7px;background:var(--line3)}.wk i.on{background:#2F6FB5}
+.a-still .hrt{animation:none}@media (prefers-reduced-motion:reduce){.hrt{animation:none}}
+@media (min-width:700px){.hrt{width:84px}.fut-n{font-size:44px}.d100{grid-template-columns:repeat(25,1fr)}}
+.mini{flex-direction:row;align-items:center;gap:8px}.mh{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}.mh.a{color:#B23A48}.mh.b{color:#2F6FB5}
+.id-only{margin:0;padding:8px 16px;background:var(--chip);font-size:12.5px;text-align:center;color:var(--ink2)}

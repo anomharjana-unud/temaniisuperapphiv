@@ -1,5 +1,6 @@
 // Media konten publik (edukasi & sorotan beranda): gambar terkompresi di Firestore, video YouTube mode privasi,
 // kartu tautan media sosial, dan penghitung dibaca/dibagikan.
+import { EN } from "./lang.js";
 import { db, doc, setDoc, deleteDoc } from "./store.js";
 import { getDoc, increment } from "./firebase.js";
 import { esc } from "./ui.js";
@@ -122,7 +123,7 @@ export async function countRead(key) {
 }
 export const countShare = (key) => setDoc(doc(db, STATS, key), { shares: increment(1) }, { merge: true }).catch(() => {});
 export async function getStats(key) { try { const s = await getDoc(doc(db, STATS, key)); return s.exists() ? s.data() : {}; } catch { return {}; } }
-export const fmtCount = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + " jt" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(".0", "") + " rb" : String(n || 0));
+export const fmtCount = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + (EN ? "M" : " jt") : n >= 1e3 ? (n / 1e3).toFixed(1).replace(".0", "") + (EN ? "K" : " rb") : String(n || 0));
 
 /** Tautan publik ke materi: membuka Temanii langsung di halaman lengkapnya. */
 export const publicLink = (path) => `${location.origin}${location.pathname.replace(/index\.html$/, "")}#/${path}`;

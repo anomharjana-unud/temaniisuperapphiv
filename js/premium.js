@@ -1,11 +1,12 @@
 // Layanan Premium: katalog & tarif, nakes/mitra, pesanan, pembayaran (lewat Worker + Mayar), ulasan, saldo & penarikan.
+import { LOC } from "./lang.js";
 import { db, auth, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, where, limit, onSnapshot } from "./firebase.js";
 import { APP } from "./config.js";
 import { wrapKeyFor, unwrapKey, sealBytes, openBytes, keysReady } from "./crypto.js";
 
 const uid = () => auth.currentUser?.uid;
 const list = async (q) => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
-export const rp = (n) => "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID");
+export const rp = (n) => "Rp" + Math.round(Number(n) || 0).toLocaleString(LOC);
 
 // ---------- jenis mitra ----------
 export const PRAKTIK = [["dokter", "Dokter umum"], ["dokter_sp", "Dokter spesialis"], ["dokter_gigi", "Dokter gigi"], ["psikolog", "Psikolog klinis"], ["perawat", "Perawat"],

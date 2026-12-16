@@ -4,6 +4,7 @@ import {
   onSnapshot, increment
 } from "./firebase.js";
 import { ymd, addDays } from "./util.js";
+import { localize } from "./lang.js";
 import { DEFAULTS } from "./defaults.js";
 
 export const uid = () => auth.currentUser?.uid;
@@ -18,7 +19,7 @@ const sub = (name, u = uid()) => collection(db, "users", u, name);
 const list = async (q) => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
 /** dir = -1: terbaru/terbesar dulu (bawaan); dir = 1: terkecil dulu. */
 const sortBy = (arr, k, dir = -1) => arr.sort((a, b) => { const x = a[k] ?? 0, y = b[k] ?? 0; return x > y ? dir : x < y ? -dir : 0; });
-export const USER_SUBS = ["doses", "meds", "labs", "visits", "symptoms", "screenings", "checkins"];
+export const USER_SUBS = ["doses", "meds", "labs", "visits", "symptoms", "screenings", "checkins", "conditions", "measures", "plans"];
 
 // ---------- profil ----------
 export async function getProfile(u = uid()) { const s = await getDoc(U(u)); return s.exists() ? { id: s.id, ...s.data() } : null; }
@@ -28,6 +29,9 @@ export const touch = () => { if (!uid()) return; import("./usage.js").then((m) =
 
 // ---------- obat & dosis ----------
 export async function getMed(kind = "arv", u = uid()) { const s = await getDoc(doc(db, "users", u, "meds", kind)); return s.exists() ? { id: kind, ...s.data() } : null; }
+/** Semua obat pengguna, termasuk yang ditambahkan sendiri (id m_*). */
+export const listMeds = (u = uid()) => list(sub("meds", u));
+export const deleteMed = (kind) => deleteDoc(doc(db, "users", uid(), "meds", kind));
 export const saveMed = (kind, data) => setDoc(doc(db, "users", uid(), "meds", kind), { ...data, updatedAt: Date.now() }, { merge: true });
 export const changeStock = (kind, delta) => updateDoc(doc(db, "users", uid(), "meds", kind), { stock: increment(delta) }).catch(() => {});
 export async function listDoses(sinceDays = 60, u = uid()) {
@@ -45,7 +49,7 @@ export const addItem = (col, data, u = uid()) => {
 };
 /** Penghitung skrining bawaan tanpa identitas: hanya "berapa kali diisi" dan "berapa yang perlu tindak lanjut". */
 function countScreening(d) {
-  const flag = { risiko: d.level === "tinggi", tb: d.positive, srq20: d.positive, ims: (d.items || []).some((x) => x !== "risiko"), tes: d.result === "reaktif", qol: false }[d.type]; if (flag === undefined) return;
+  const flag = { risiko: d.level === "tinggi", tb: d.positive, srq20: d.positive, ims: (d.items || []).some((x) => x !== "risiko"), tes: d.result === "reaktif", qol: false, sifilis: d.result === "reaktif", hepb: d.positive, ptm: d.positive, paru: d.positive, kanker: d.positive }[d.type]; if (flag === undefined) return;
   setDoc(doc(db, "instrumentStats", "b-" + d.type), { done: increment(1), ...(flag ? { flag: increment(1) } : {}) }, { merge: true }).catch(() => {});
 }
 export const updateItem = (col, id, data, u = uid()) => updateDoc(doc(db, "users", u, col, id), data);
@@ -53,6 +57,15 @@ export const deleteItem = (col, id, u = uid()) => deleteDoc(doc(db, "users", u, 
 export async function listItems(col, u = uid(), max = 200) { return sortBy(await list(query(sub(col, u), limit(max))), "at"); }
 export async function latestScreening(type, u = uid()) { return sortBy(await list(query(sub("screenings", u), where("type", "==", type))), "at")[0] || null; }
 export async function listScreenings(type, u = uid()) { return sortBy(await list(query(sub("screenings", u), where("type", "==", type))), "at"); }
+
+// ---------- rencana pendampingan, hasil ukur, rencana aksi ----------
+export const listConditions = (u = uid()) => list(sub("conditions", u));
+export async function getCondition(code, u = uid()) { const s = await getDoc(doc(db, "users", u, "conditions", code)); return s.exists() ? { id: code, ...s.data() } : null; }
+/** Menimpa seluruh isi (bukan menggabung), agar centang yang dibatalkan benar-benar hilang. */
+export const saveCondition = (code, { id, ...data }) => setDoc(doc(db, "users", uid(), "conditions", code), { ...data, updatedAt: Date.now() });
+export const deleteCondition = (code) => deleteDoc(doc(db, "users", uid(), "conditions", code));
+export async function getPlan(id) { const s = await getDoc(doc(db, "users", uid(), "plans", id)); return s.exists() ? { id, ...s.data() } : null; }
+export const savePlan = (id, data) => setDoc(doc(db, "users", uid(), "plans", id), { ...data, updatedAt: Date.now() }, { merge: true });
 
 // ---------- check-in ----------
 export const setCheckin = (data, date = ymd()) => setDoc(doc(db, "users", uid(), "checkins", date), { ...data, date, at: Date.now() }, { merge: true });
@@ -90,14 +103,14 @@ export async function myRequests(type) { return sortBy(await list(query(collecti
 
 // ---------- layanan, konten ----------
 async function withDefault(col, key) {
-  try { const r = await list(collection(db, col)); return r.length ? r : DEFAULTS[key]; } catch { return DEFAULTS[key]; }
+  try { const r = await list(collection(db, col)); return localize(r.length ? r : DEFAULTS[key]); } catch { return localize(DEFAULTS[key]); }
 }
 /** Direktori dibaca dari paket terbitan (1–3 baca); bila belum diterbitkan, dari koleksi services. */
 export async function listServices() {
-  try { const p = await list(collection(db, "servicePacks")); if (p.length) return p.flatMap((x) => x.items || []).filter((s) => s.active !== false); } catch { /* lanjut ke koleksi */ }
+  try { const p = await list(collection(db, "servicePacks")); if (p.length) return localize(p.flatMap((x) => x.items || [])).filter((s) => s.active !== false); } catch { /* lanjut ke koleksi */ }
   return (await withDefault("services", "services")).filter((s) => s.active !== false);
 }
-export const listInstruments = async () => sortBy((await list(collection(db, "instruments")).catch(() => [])).filter((x) => x.active), "order", 1);
+export const listInstruments = async () => sortBy(localize(await list(collection(db, "instruments")).catch(() => [])).filter((x) => x.active), "order", 1);
 /** Instrumen aktif yang cocok dengan pengguna ini. */
 export const forAudience = (x, p) => !x.audience || x.audience === "semua" || (x.audience === "hiv" ? ["positif", "baru"].includes(p?.hivStatus) : !["positif", "baru"].includes(p?.hivStatus));
 export async function getSetting(id) { try { const s = await getDoc(doc(db, "settings", id)); return s.exists() ? s.data() : {}; } catch { return {}; } }

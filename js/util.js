@@ -1,15 +1,16 @@
 // Fungsi bantu: tanggal, perhitungan kepatuhan/stok, penyamaran teks, hash PIN, file kalender.
 import { APP } from "./config.js";
+import { EN } from "./lang.js";
 
 export const pad = (n) => String(n).padStart(2, "0");
 export const ymd = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const parseYmd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 export const daysBetween = (a, b) => Math.round((parseYmd(ymd(b)) - parseYmd(ymd(a))) / 864e5);
-const BLN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
-export const HARI3 = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const BLN = EN ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] : ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const BULAN = EN ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] : ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+export const HARI = EN ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+export const HARI3 = EN ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 export const fmtDate = (v, long = false) => {
   if (!v) return "–";
   const d = typeof v === "string" ? parseYmd(v) : new Date(v);
@@ -19,11 +20,11 @@ export const fmtShort = (v) => { const d = typeof v === "string" ? parseYmd(v) :
 export const fmtTime = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}.${pad(d.getMinutes())}`; };
 export const monthName = (m) => BULAN[m];
 export const ago = (ms) => {
-  if (!ms) return "belum pernah";
+  if (!ms) return EN ? "never" : "belum pernah";
   const m = Math.round((Date.now() - ms) / 60000);
-  if (m < 60) return `${Math.max(1, m)} menit lalu`;
-  const h = Math.round(m / 60); if (h < 24) return `${h} jam lalu`;
-  const d = Math.round(h / 24); return d === 1 ? "kemarin" : `${d} hari lalu`;
+  if (m < 60) return EN ? `${Math.max(1, m)} min ago` : `${Math.max(1, m)} menit lalu`;
+  const h = Math.round(m / 60); if (h < 24) return EN ? `${h} h ago` : `${h} jam lalu`;
+  const d = Math.round(h / 24); return EN ? (d === 1 ? "yesterday" : `${d} days ago`) : d === 1 ? "kemarin" : `${d} hari lalu`;
 };
 export const age = (birth) => { if (!birth) return null; const b = parseYmd(birth), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
 
@@ -38,17 +39,21 @@ export function doseStatus(takenAt, date, time) {
   return "susulan";
 }
 
+/** Apakah obat ini dijadwalkan pada tanggal tsb. days = hari dalam minggu (0 = Minggu); kosong = setiap hari. */
+export const dueOn = (med, date) => !!med && !(med.startDate && date < med.startDate) && !(med.endDate && date > med.endDate) && (!med.days?.length || med.days.includes(parseYmd(date).getDay()));
+/** Sejak kapan dosis dihitung: tanggal mulai, atau tanggal obat dicatat di Temanii bila lebih baru (hari sebelumnya tidak dianggap terlewat). */
+export const trackedFrom = (med) => (med?.track && med.track > (med.startDate || "") ? med.track : med?.startDate || "");
 /** Ringkasan kepatuhan dari daftar dosis untuk n hari terakhir (tidak termasuk hari ini jika belum lewat). */
 export function adherence(doses, med, days = 30) {
   if (!med) return { pct: null, missed: 0, late: 0, expected: 0, taken: 0, byDate: {} };
   const perDay = (med.times || ["08:00"]).length;
-  const start = med.startDate ? parseYmd(med.startDate) : addDays(new Date(), -days);
+  const start = trackedFrom(med) ? parseYmd(trackedFrom(med)) : addDays(new Date(), -days);
   const byDate = {};
   for (const d of doses) (byDate[d.date] ||= []).push(d);
   let expected = 0, taken = 0, late = 0, missed = 0;
   for (let i = days; i >= 1; i--) {
     const day = addDays(new Date(), -i);
-    if (day < start) continue;
+    if (day < start || !dueOn(med, ymd(day))) continue;
     const list = byDate[ymd(day)] || [];
     expected += perDay;
     const ok = list.filter((x) => x.status !== "terlewat").length;
@@ -66,7 +71,8 @@ export function missedInARow(doses, med) {
   let n = 0;
   for (let i = 1; i <= 7; i++) {
     const day = addDays(new Date(), -i);
-    if (med.startDate && day < parseYmd(med.startDate)) break;
+    if (trackedFrom(med) && day < parseYmd(trackedFrom(med))) break;
+    if (!dueOn(med, ymd(day))) continue;
     if (set.has(ymd(day))) break; n++;
   }
   return n;
@@ -74,7 +80,7 @@ export function missedInARow(doses, med) {
 
 export function stockDays(med) {
   if (!med || med.stock == null) return null;
-  const perDay = (med.times || ["08:00"]).length * (med.pillsPerDose || 1);
+  const perDay = (med.times || ["08:00"]).length * (med.pillsPerDose || 1) * (med.days?.length ? med.days.length / 7 : 1);
   return Math.floor(med.stock / perDay);
 }
 

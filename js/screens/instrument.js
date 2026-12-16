@@ -1,4 +1,5 @@
 // Pengisian instrumen skrining buatan admin: daftar, persetujuan, formulir, dan hasil.
+import { localize } from "../lang.js";
 import { db, doc, getDoc, listInstruments, forAudience, addItem, listItems, raiseFlag, CTX } from "../store.js";
 import { page, esc, nl2br, icon, ico, onAct, toast, $ } from "../ui.js";
 import { formView, cleanAnswers, answerText, isAnswer, compute } from "../form.js";
@@ -18,7 +19,7 @@ export async function instrumen(ctx, [id, sub]) {
     const [all, done] = await Promise.all([listInstruments(), listItems("screenings", undefined, 500)]), xs = all.filter((x) => forAudience(x, ctx.profile));
     return { html: page({ title: "Skrining lainnya", sub: "Instrumen tambahan dari tim Temanii", back: "#/kesehatanku", body: xs.map((x) => { const l = done.find((d) => d.iid === x.id), due = dueOf(x, l); return `<a class="card link" href="#/instrumen/${esc(x.id)}" style="flex-direction:row;align-items:center"><span class="fi-s">${ico("doc", 22)}</span><span class="flex1"><b>${esc(x.title)}</b><br><span class="small muted">${countQ(x)} pertanyaan · ±${minutes(x)} menit${l ? ` · terakhir ${fmtDate(ymd(new Date(l.at)))}` : ""}</span>${due && due < new Date() ? `<br><span class="badge warn">Waktunya isi lagi</span>` : ""}</span>${icon.next}</a>`; }).join("") || `<div class="card soft"><p class="small muted">Belum ada skrining tambahan untukmu saat ini.</p></div>` }) };
   }
-  const s = await getDoc(doc(db, "instruments", id)).catch(() => null), x = s?.exists() ? { id, ...s.data() } : null, back = preview ? `#/admin/instrumen/${encodeURIComponent(id)}` : "#/instrumen";
+  const s = await getDoc(doc(db, "instruments", id)).catch(() => null), x = s?.exists() ? localize({ id, ...s.data() }) : null, back = preview ? `#/admin/instrumen/${encodeURIComponent(id)}` : "#/instrumen";
   if (!x || (!x.active && !preview)) return { html: page({ title: "Skrining tidak tersedia", back: "#/instrumen", body: `<div class="card soft"><p>Skrining ini sudah tidak aktif atau telah dihapus.</p></div>` }) };
   const past = preview ? [] : (await listItems("screenings", undefined, 500)).filter((d) => d.iid === id);
   if (sub === "hasil" && past[0]) return { html: page({ title: esc(x.title), sub: "Hasil " + fmtDate(ymd(new Date(past[0].at))), back: "#/instrumen", body: resultHtml(x, past[0]) }) };

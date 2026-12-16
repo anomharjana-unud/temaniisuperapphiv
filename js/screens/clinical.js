@@ -1,8 +1,8 @@
-// Layanan klinis tambahan: keluhan & efek samping, skrining TB, kehamilan (PPIA), napza lebih aman.
+// Layanan klinis tambahan: keluhan & efek samping, kehamilan (PPIA), napza lebih aman.
 import { APP } from "../config.js";
-import { addItem, listItems, raiseFlag, latestScreening, saveProfile, listServices } from "../store.js";
-import { page, esc, onAct, chips, yn, toast, icon } from "../ui.js";
-import { ymd, fmtShort, fmtDate, daysBetween, addDays, parseYmd } from "../util.js";
+import { addItem, listItems, raiseFlag, saveProfile } from "../store.js";
+import { page, esc, onAct, chips, toast, icon } from "../ui.js";
+import { ymd, fmtShort, daysBetween, parseYmd } from "../util.js";
 
 const SYM = [["mual", "Mual"], ["pusing", "Pusing"], ["tidur", "Sulit tidur"], ["diare", "Diare"], ["lemas", "Lemas"], ["ruam", "Ruam kulit"], ["kuning", "Mata atau kulit kuning"], ["sesak", "Sesak napas"]];
 const DANGER = ["kuning", "sesak"];
@@ -24,25 +24,6 @@ export async function efek(ctx) {
   return { html: render(), mount(r) {
     r.addEventListener("click", (e) => { const b = e.target.closest("[data-pick]"); if (!b) return; if (b.dataset.pick === "s") { const k = b.dataset.val; sel.has(k) ? sel.delete(k) : sel.add(k); } else level = b.dataset.val; r.innerHTML = render(); });
     onAct(r, { save: async () => { const u = urgent(); await addItem("symptoms", { items: [...sel], level, urgent: u }); if (u) await raiseFlag("keluhan_berat", "merah", [...sel].join(", ")); toast(u ? "Tersimpan. Pendamping diberi tanda prioritas." : "Tersimpan."); ctx.go("#/efek"); } });
-  } };
-}
-
-export async function tb(ctx) {
-  const last = await latestScreening("tb");
-  const Q = [["batuk", "Sedang batuk?"], ["demam", "Demam, terutama sore atau malam?"], ["bb", "Berat badan turun tanpa sebab?"], ["keringat", "Keringat malam tanpa beraktivitas?"]];
-  const a = {};
-  const labs = await listItems("labs"); const hep = labs.some((l) => ["hbsag", "hcv"].includes(l.type));
-  const render = () => { const any = Object.values(a).some(Boolean), done = Q.every(([k]) => k in a);
-    return page({ title: "Skrining TB bulanan", back: "#/kesehatanku", body: `
-    <p class="small muted">TB adalah infeksi penyerta yang paling sering pada orang dengan HIV, dan bisa dicegah serta disembuhkan. Jawab 4 pertanyaan ini.</p>
-    <section class="card" style="padding:4px 14px;gap:0">${Q.map(([k, l]) => `<div class="q-row"><span class="flex1" style="font-size:14px">${l}</span>${yn(k, a[k])}</div>`).join("")}</section>
-    ${done ? `<section class="card ${any ? "warn" : "soft"}"><b>${any ? "Perlu pemeriksaan TB" : "Tidak ada gejala TB"}</b><p class="small">${any ? "Satu gejala saja sudah cukup untuk diperiksa. Pemeriksaan dan pengobatan TB tersedia di puskesmas." : "Tanyakan ke petugas tentang terapi pencegahan TB (TPT), yang dianjurkan untuk orang dengan HIV."}</p>
-      <button class="btn" data-act="save">${any ? "Simpan dan cari layanan TB" : "Simpan"}</button></section>` : ""}
-    <section class="card"><b>Juga perlu dicek</b><div class="between small"><span>Tes hepatitis B dan C</span><span style="color:${hep ? "var(--good-ink)" : "var(--warn-ink2)"};font-weight:600">${hep ? "Ada catatan" : "Belum ada catatan"}</span></div>
-      <div class="between small"><span>Skrining TB terakhir</span><span class="muted">${last ? fmtDate(ymd(new Date(last.at))) : "Belum pernah"}</span></div></section>` }); };
-  return { html: render(), mount(r) {
-    r.addEventListener("click", (e) => { const y = e.target.closest("[data-yn]"); if (y) { a[y.dataset.yn] = y.dataset.val === "1"; r.innerHTML = render(); } });
-    onAct(r, { save: async () => { const any = Object.values(a).some(Boolean); await addItem("screenings", { type: "tb", answers: a, positive: any }); if (any) { await raiseFlag("tb_gejala", "kuning"); ctx.go("#/layanan/tb"); } else { toast("Tersimpan. Sampai bulan depan."); ctx.go("#/kesehatanku"); } } });
   } };
 }
 

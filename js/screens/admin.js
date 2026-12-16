@@ -32,14 +32,18 @@ const SCHEMA = {
   rewards: { label: "Hadiah", title: "name", fields: [["name", "Nama hadiah"], ["cost", "Poin", "number"], ["active", "Aktif", "bool", true]] },
   qol: { label: "Kuesioner kualitas hidup", title: "text", fields: [["text", "Pertanyaan", "area"], ["domain", "Domain"], ["order", "Urutan", "number"]] }
 };
+// Kolom yang punya versi Inggris (opsional). Disimpan sebagai <kolom>_en; pengguna berbahasa Inggris melihatnya otomatis.
+const EN_OF = { highlights: ["title", "cat", "summary", "body", "cta", "linkLabel"], content: ["title", "cat", "meta", "summary", "body"], quiz: ["statement", "explain"], faq: ["q", "a"], rooms: ["name", "desc"], rewards: ["name"], qol: ["text"] };
+for (const [c, ks] of Object.entries(EN_OF)) SCHEMA[c].en = ks.map((k) => { const f = SCHEMA[c].fields.find((x) => x[0] === k); return [k + "_en", f[1].split(/[,(:.]/)[0].trim(), f[2] === "area" ? "area" : undefined]; });
+const fieldsOf = (c) => [...SCHEMA[c].fields, ...(SCHEMA[c].en || [])];
 const imgRefs = (col, x) => SCHEMA[col].fields.flatMap(([k, , t]) => (t === "image" ? [x?.[k]] : t === "gallery" ? x?.[k] || [] : [])).filter((r) => String(r || "").startsWith("pm:"));
 
 const prevHtml = (refs, k) => refs.filter(Boolean).map((ref) => `<span class="pv">${imgTag(ref, "")}<button type="button" data-rm="${esc(ref)}" data-k="${k}" aria-label="Hapus gambar">×</button></span>`).join("");
 function formFor(col, item = {}) {
-  const f = SCHEMA[col].fields.map(([k, l, t, def]) => {
+  const draw = ([k, l, t, def]) => {
     const v = item[k] ?? (item.id ? (t === "bool" ? def ?? "" : "") : def ?? ""); // data lama tanpa kolom "Tayang" dianggap tayang
     if (t === "sep") return `<div class="fsep">${l}</div>`;
-    if (t === "area") return `<label class="small">${l}<textarea class="in" name="${k}" rows="${k === "body" ? 8 : 3}">${esc(v)}</textarea></label>`;
+    if (t === "area") return `<label class="small">${l}<textarea class="in" name="${k}" rows="${k.startsWith("body") ? 8 : 3}">${esc(v)}</textarea></label>`;
     if (t === "bool") return `<label class="row small"><input type="checkbox" name="${k}" value="1" ${v ? "checked" : ""}> ${l}</label>`;
     if (t === "list") return `<label class="small">${l}<input class="in" name="${k}" value="${esc((v || []).join(", "))}"></label>`;
     if (t?.startsWith("select:")) return `<label class="small">${l}<select class="in" name="${k}">${t.slice(7).split("|").concat(v && !t.slice(7).split("|").includes(v) ? [v] : []).map((o) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${o || (k === "tone" ? "otomatis" : "Pilih…")}</option>`).join("")}</select></label>`;
@@ -53,7 +57,7 @@ function formFor(col, item = {}) {
     if (t === "audio") return `<div class="up small" data-au="${k}"><span>${l}</span><input type="hidden" name="${k}" value="${esc(v)}"><span data-aus>${v ? "Rekaman tersimpan" : "Belum ada rekaman"}</span><div class="up-row"><button type="button" class="btn sm gray" data-aurec>${ico("mic")} Rekam langsung</button><label class="btn sm gray" style="cursor:pointer">${ico("upload")} Unggah audio<input type="file" accept="audio/*" hidden data-aufile></label><button type="button" class="btn sm gray" data-audel ${v ? "" : "hidden"}>Hapus</button></div><span class="admin-hint">MP3 atau M4A, maks. 3 MB (±6 menit pada 64 kbps). Rekaman suara manusia dipakai untuk tombol Dengarkan, menggantikan suara HP. Pastikan pembaca memberi izin.</span></div>`;
     if (t === "video") return `<label class="small">${l}<input class="in" type="url" name="${k}" value="${esc(v)}" placeholder="https://youtu.be/… atau https://www.instagram.com/reel/…"><span class="admin-hint" data-vinfo="${k}"></span></label>`;
     return `<label class="small">${l}<input class="in" name="${k}" ${t === "number" ? 'type="number" step="any"' : t === "date" ? 'type="date"' : t === "url" ? 'type="url" placeholder="https://…"' : ""} value="${esc(v)}"></label>`;
-  }).join("");
+  }, en = SCHEMA[col].en || [], f = SCHEMA[col].fields.map(draw).join("") + (en.length ? `<details ${en.some(([k]) => item[k]) ? "open" : ""}><summary class="fsep" style="cursor:pointer">Versi Inggris (opsional)</summary><span class="admin-hint">Kosongkan bila belum ada; pengguna berbahasa Inggris tetap melihat versi Indonesianya.</span><div class="stack">${en.map(draw).join("")}</div></details>` : "");
   return `<form class="stack" style="max-height:78vh;overflow:auto"><h2>${item.id ? "Ubah" : "Tambah"} ${SCHEMA[col].label}</h2>
     ${item.id ? "" : `<label class="small">ID (huruf kecil dan tanda hubung, boleh kosong)<input class="in" name="__id" pattern="[a-z0-9-]*"></label>`}${f}
     <button class="btn" data-val="__form">Simpan</button></form>`;
@@ -101,7 +105,7 @@ function bindUploads() {
 }
 function parse(col, v) {
   const out = {};
-  for (const [k, , t] of SCHEMA[col].fields) {
+  for (const [k, , t] of fieldsOf(col)) {
     if (t === "sep") continue;
     const x = v[k];
     if (t === "number") { if (x !== "" && x != null) out[k] = Number(x); }

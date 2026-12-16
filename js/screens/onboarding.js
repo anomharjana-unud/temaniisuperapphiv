@@ -7,6 +7,7 @@ import { saveProfile, companionByCode } from "../store.js";
 import { page, esc, onAct, toast, chips, checkbox, $, icon } from "../ui.js";
 import { aliasToEmail, randomCommunityName, age, ymd } from "../util.js";
 import { rememberPin } from "../lock.js";
+import { langSwitch } from "../lang.js";
 
 const authErr = (e) => ({
   "auth/invalid-credential": "Nama atau PIN salah.", "auth/wrong-password": "Nama atau PIN salah.", "auth/user-not-found": "Nama atau PIN salah.",
@@ -24,8 +25,9 @@ export function sambutan() {
       </div>
       <button type="button" class="icon-btn help-btn" data-help aria-label="Bantuan, tur, dan aksesibilitas" style="position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;background:rgba(255,255,255,.14);color:#fff;border-color:transparent">?</button>
       <section role="dialog" aria-labelledby="sj" style="background:#fff;border-radius:28px 28px 0 0;padding:24px 22px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px">
+        ${langSwitch()}
         <h1 id="sj" style="margin:0;font-size:22px">Hai, selamat datang di ${APP.name}</h1>
-        <p class="muted">${APP.name} membantu dan menemanimu mulai dari skrining risiko, mendukung kepatuhan pengobatan, sampai dukungan psikososial, untuk kualitas hidup yang baik secara fisik maupun rohani.</p>
+        <p class="muted">${APP.name} menemanimu menjaga kesehatan: skrining, pengobatan yang teratur, dan dukungan untuk HIV, TB, IMS, hepatitis B, jantung, gula darah, dan lainnya.</p>
         <div class="card soft" style="flex-direction:row;gap:12px">
           <span style="color:var(--p-dark)">${icon.lock}</span>
           <div class="stack" style="gap:4px"><b style="color:var(--p-ink)">Kerahasiaanmu dijamin</b>
@@ -48,7 +50,7 @@ export function masuk(ctx) {
         <button class="btn big" type="submit">Masuk</button>
       </form>
       <p class="small muted">Lupa PIN? Hubungi pendamping atau admin layanan untuk mengatur ulang akunmu.</p>
-      <a class="btn ghost" href="#/daftar">Buat akun baru</a>` }),
+      <a class="btn ghost" href="#/daftar">Buat akun baru</a>${langSwitch("mid")}` }),
     mount(r) {
       $("#f", r).onsubmit = async (e) => {
         e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
@@ -122,7 +124,7 @@ export function profil(ctx) {
   const st = { sex: p.sex || "", gender: p.gender || "" };
   const render = () => page({ title: `Sedikit tentang kamu${p.displayName ? ", " + esc(p.displayName) : ""}`, body: `
     <div class="steps" style="grid-template-columns:repeat(3,1fr)"><span class="on"></span><span class="on"></span><span></span></div>
-    <p class="small muted">Dipakai agar saran ${APP.name} pas untukmu, misalnya jenis PrEP yang cocok.</p>
+    <p class="small muted">Dipakai agar skrining dan saran ${APP.name} pas untukmu.</p>
     <form id="f" class="stack" style="gap:14px">
       <div class="field"><label class="lbl" for="bd">Tanggal lahir</label><input class="in" id="bd" name="birthDate" type="date" required max="${ymd()}" value="${esc(st.birthDate || p.birthDate || "")}"><span class="tiny muted">${APP.name} untuk usia ${APP.minAge} tahun ke atas.</span></div>
       <div class="field"><span class="lbl">Jenis kelamin saat lahir</span><div class="grid2">${chips("sex", [["L", "Laki-laki"], ["P", "Perempuan"]], st.sex, { cls: "opt" })}</div></div>
@@ -152,7 +154,7 @@ export function profil(ctx) {
             if (!c) return (err.textContent = "Kode pendamping tidak ditemukan.");
             Object.assign(data, { companionId: c.uid, companionName: c.name || "Pendamping", companionOrg: c.org || "", companionHours: c.hours || "" });
           }
-          try { await saveProfile(data); const inv = localStorage.getItem("t_invite"); if (inv) { const { useInvite } = await import("../store.js"); await useInvite(inv).catch(() => {}); localStorage.removeItem("t_invite"); } await ctx.refresh(); ctx.go("#/status"); } catch (e2) { err.textContent = "Gagal menyimpan. Periksa koneksi."; console.error(e2); }
+          try { await saveProfile(data); const inv = localStorage.getItem("t_invite"); if (inv) { const { useInvite } = await import("../store.js"); await useInvite(inv).catch(() => {}); localStorage.removeItem("t_invite"); } await ctx.refresh(); ctx.go("#/topik"); } catch (e2) { err.textContent = "Gagal menyimpan. Periksa koneksi."; console.error(e2); }
         };
       };
       bind();

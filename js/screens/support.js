@@ -1,4 +1,5 @@
 // Dukungan: menu dukungan (perasaan, psikososial & rohani) dan edukasi. Chat ada di chat.js, AI di assistant.js.
+import { LOC, L } from "../lang.js";
 import { APP } from "../config.js";
 import { raiseFlag, listContent, listQuiz, setCheckin, getCheckin, request, listMoodCheckins, list as listDocs, collection, db } from "../store.js";
 import { imgTag, hydrateImages, fmtCount } from "../media.js";
@@ -8,7 +9,7 @@ import { fmtTime, fmtShort, ymd } from "../util.js";
 import { FI, CAT, resetTiles } from "../features.js";
 import { MOOD_COLORS, segBar, lineChart, mountCharts } from "../charts.js";
 
-const MOODS = ["Berat", "Kurang", "Biasa", "Baik", "Senang"].map((l, i) => [face(i), l]);
+const MOODS = L(["Berat", "Kurang", "Biasa", "Baik", "Senang"], ["Very low", "Low", "OK", "Good", "Happy"]).map((l, i) => [face(i), l]);
 const MOOD_REPLY = ["Terima kasih sudah jujur. Mau bicara dengan konselor sekarang? Kamu tidak harus menanggungnya sendiri.", "Hari yang kurang enak ya. Coba tarik napas pelan 1 menit, atau cerita ke pendampingmu.", "Hari yang biasa juga tidak apa-apa. Jangan lupa istirahat cukup.", "Senang mendengarnya. Pertahankan, ya.", "Hebat! Bagikan semangatmu di komunitas."];
 
 // ---------- riwayat perasaan ----------
@@ -32,7 +33,7 @@ function moodHistory(all, days) {
   if (days <= 30) {
     const by = Object.fromEntries(cur.map((x) => [x.date, x.mood]));
     const cells = Array.from({ length: days }, (_, i) => { const d = new Date(today.getTime() - (days - 1 - i) * 864e5); const k = dayKey(d), m = by[k];
-      const lbl = `${d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" })}: ${m == null ? "tidak dicatat" : MOODS[m][1]}`;
+      const lbl = `${d.toLocaleDateString(LOC, { weekday: "short", day: "numeric", month: "short" })}: ${m == null ? "tidak dicatat" : MOODS[m][1]}`;
       return `<button type="button" class="ms-c ${m == null ? "none" : ""}" style="${m == null ? "" : `background:${MOOD_COLORS[m]}`}" data-tipcell="${esc(lbl)}" aria-label="${esc(lbl)}">${days <= 7 && m != null ? face(m, 20) : ""}</button>`; }).join("");
     viz = `<div data-tipbox><div class="ms ${days <= 7 ? "wk" : ""}">${cells}</div><span class="tiny muted" data-tipout>Ketuk kotak untuk melihat tanggalnya. Kotak bergaris = tidak dicatat.</span></div>`;
   } else {

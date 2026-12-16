@@ -59,15 +59,32 @@ FI.nilai = svg('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.500 2.500 0 0 1 20 5.50
 FI.instrumen = svg('<rect x="4.500" y="3" width="15" height="18" rx="2.500"/>', '<rect x="4.500" y="3" width="15" height="18" rx="2.500"/><circle cx="8.500" cy="8" r="1.200"/><path d="M11.500 8h5"/><circle cx="8.500" cy="12.500" r="1.200"/><path d="M11.500 12.500h5"/><circle cx="8.500" cy="17" r="1.200"/><path d="M11.500 17h3"/>');
 FI.pengingat = svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/>', '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 20.500a2.200 2.200 0 0 0 4 0M12 5V3"/><path d="M3.500 7.500A9 9 0 0 1 6 4.500M20.500 7.500A9 9 0 0 0 18 4.500"/>');
 
+FI.hepb = svg('<path d="M4 9c0-3 3-4.500 7-4.500 5 0 9 1.500 9 4.500 0 4-5 9.500-10 9.500-4 0-6-4-6-9.500z"/>', '<path d="M4 9c0-3 3-4.500 7-4.500 5 0 9 1.500 9 4.500 0 4-5 9.500-10 9.500-4 0-6-4-6-9.500z"/><path d="M12 4.500c-.500 3 .500 5.500 3 7.500"/>');
+FI.jantung = FI.jiwa;
+FI.paru = svg('<path d="M12 4c3 4 5.500 6.500 5.500 10a5.500 5.500 0 0 1-11 0C6.500 10.500 9 8 12 4z" opacity="0"/><circle cx="12" cy="12" r="8.500"/>', '<path d="M3 9h9.500a2.500 2.500 0 1 0-2.400-3.200M3 13h14.500a2.800 2.800 0 1 1-2.700 3.600M3 17h7"/>');
+FI.pita = svg('<path d="M12 3c-3 0-4 2.500-3 5.500L16.500 21l2.500-2-8-11.500z"/>', '<path d="M9 8.500C8 5.500 9 3 12 3s4 2.500 3 5.500L7.500 21 5 19l7-10.500"/><path d="M12 8.500L19 19l-2.500 2-4-6.500"/>');
+FI.gula = svg('<path d="M12 3.500c3.500 4 6 7 6 10.500a6 6 0 0 1-12 0c0-3.500 2.500-6.500 6-10.500z"/>', '<path d="M12 3.500c3.500 4 6 7 6 10.500a6 6 0 0 1-12 0c0-3.500 2.500-6.500 6-10.500z"/><path d="M9.500 14h5M12 11.500v5"/>');
+FI.timbang = svg('<rect x="3.500" y="4.500" width="17" height="15" rx="3.500"/>', '<rect x="3.500" y="4.500" width="17" height="15" rx="3.500"/><path d="M7.500 11a4.500 4.500 0 0 1 9 0z"/><path d="M12 11l1.500-2.500"/>');
+FI.ukur = svg('<rect x="3.500" y="5" width="17" height="14" rx="2.500"/>', '<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M6.500 13l2.500-3 2.500 4 2.500-5 1.500 4h2"/>');
+FI.rencana = svg('<circle cx="18" cy="6" r="2.500"/>', '<path d="M5 20c0-4 4-4 7-4s5-1.500 5-4.500V9"/><circle cx="5" cy="20" r="1.500"/><path d="M17 9V3l4 2-4 2"/>');
+FI.rokok = svg('<rect x="3" y="14" width="13" height="4" rx="1"/>', '<rect x="3" y="14" width="13" height="4" rx="1"/><path d="M12 14v4M19 14v4M21.500 14v4M19 11c0-2-2.500-2-2.500-4M4 4l16 17"/>');
+FI.gerak = svg('<circle cx="14" cy="4.500" r="2"/>', '<circle cx="14" cy="4.500" r="2"/><path d="M7 11l3.500-3 3.500 2-2 5 3 2v4M12 15l-3 2-3.500 3M14 10l2 2h3"/>');
+FI.sayur = svg('<path d="M14 8c3 3 1 7-9 12 1-9 6-14 9-12z"/>', '<path d="M14 8c3.500 3 1 7.500-9.500 12C6.500 10 11 5.500 14 8z"/><path d="M14.500 8.500c0-2.500 1-4.500 3-5.500M15 8.500c2-1 4-1 5.500.500M11 12l1.500 1.500M8.500 15l1.500 1.500"/>');
+FI.garam = svg('<path d="M7 9h10l1.500 9a2.500 2.500 0 0 1-2.500 3H8a2.500 2.500 0 0 1-2.500-3z"/>', '<path d="M7 9h10l1.500 9a2.500 2.500 0 0 1-2.500 3H8a2.500 2.500 0 0 1-2.500-3z"/><path d="M8 9a4 4 0 0 1 8 0M10.500 6.800v.1M13.500 6.800v.1M12 5.800v.1"/>');
+FI.masadepan = svg('<path d="M4 20L10 8l4 5 6-9v16z"/>', '<path d="M4 20c3-1 4-5 8-5s5-8 8-11"/><path d="M4 20c4 0 8 0 16-2"/><path d="M16.500 4H20v3.500"/>');
+FI.rawat = FI.kepatuhan; FI.topik = FI.mulai;
+
 /** [kunci ikon, label, tautan, kategori] */
 export const GROUPS = [
   ["Layanan Premium", "dukung", [["premium", "Konsultasi nakes", "#/premium"], ["pesanan", "Pesananku", "#/pesanan"], ["mitra", "Jadi mitra / dasbor mitra", "#/mitra"]]],
-  ["Tes dan skrining", "tes", [["skrining", "Skrining risiko", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ims", "Cek IMS", "#/ims"], ["ajak", "Ajak tes", "#/ajak-tes"], ["instrumen", "Skrining lainnya", "#/instrumen"], ["riwayat", "Riwayat skrining", "#/riwayat"]]],
+  ["Tes dan skrining", "tes", [["skrining", "Skrining risiko HIV", "#/skrining"], ["tes", "Tes HIV", "#/tes"], ["ajak", "Ajak tes", "#/ajak-tes"], ["instrumen", "Skrining lainnya", "#/instrumen"], ["riwayat", "Riwayat skrining", "#/riwayat"]]],
+  ["TB, sifilis, hepatitis B & IMS", "cegah", [["tb", "Skrining TB", "#/tb"], ["ims", "Cek IMS", "#/ims"], ["tes", "Hasil tes sifilis", "#/sifilis"], ["hepb", "Hepatitis B", "#/hepatitis"]]],
+  ["Jantung, gula, paru & kanker", "pantau", [["jantung", "Cek jantung & gula", "#/cek-jantung"], ["masadepan", "Dua masa depan", "#/masa-depan"], ["rencana", "Rencana aksi", "#/rencana"], ["ukur", "Tensi, gula & berat", "#/ukur"], ["paru", "Asma & PPOK", "#/paru"], ["pita", "Deteksi dini kanker", "#/kanker"]]],
   ["Pencegahan", "cegah", [["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["kondom", "Kondom & pelicin", "#/layanan/kondom"], ["napza", "Napza lebih aman", "#/napza"]]],
-  ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["obat", "Obat & stok", "#/obat"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["pengingat", "Pengingat & alarm", "#/pengingat"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
-  ["Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan"], ["efek", "Keluhan & efek samping", "#/efek"], ["tb", "Skrining TB", "#/tb"], ["jiwa", "Kesehatan jiwa", "#/srq"], ["kualitas", "Kualitas hidup", "#/kualitas"]]],
+  ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["rawat", "Rencana pengobatan", "#/rawat"], ["obat", "Obat & stok", "#/obatku"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["pengingat", "Pengingat & alarm", "#/pengingat"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
+  ["Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan"], ["efek", "Keluhan & efek samping", "#/efek"], ["jiwa", "Kesehatan jiwa", "#/srq"], ["kualitas", "Kualitas hidup", "#/kualitas"]]],
   ["Dukungan", "dukung", [["chat", "Chat pendamping", "#/chat"], ["ai", "Tanya AI", "#/asisten"], ["komunitas", "Komunitas", "#/komunitas"], ["konselor", "Konselor & rohani", "#/dukungan"], ["layanan", "Cari layanan", "#/layanan"]]],
-  ["Lainnya", "lain", [["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["nilai", "Nilai Temanii", "#/nilai"], ["privasi", "Privasi & keamanan", "#/privasi"], ["tampilan", "Tampilan & aksesibilitas", "#/tampilan"]]]
+  ["Lainnya", "lain", [["topik", "Topik kesehatanku", "#/topik"], ["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["nilai", "Nilai Temanii", "#/nilai"], ["privasi", "Privasi & keamanan", "#/privasi"], ["tampilan", "Tampilan & aksesibilitas", "#/tampilan"]]]
 ];
 
 let n = 0;

@@ -3,17 +3,19 @@
 // 2) Aplikasi tertutup: push dari Worker Temanii (opsional). Server hanya menyimpan jam, tanpa nama obat atau kondisi kesehatan.
 // 3) Berkas kalender (.ics) sebagai cadangan. Semua judul netral.
 import { APP } from "./config.js";
-import { ymd, addDays, parseYmd, sha256 } from "./util.js";
-import { db, doc, setDoc, deleteDoc, uid, getMed, listDoses } from "./store.js";
+import { ymd, addDays, parseYmd, sha256, dueOn } from "./util.js";
+import { db, doc, setDoc, deleteDoc, uid, listMeds, listConditions, listDoses } from "./store.js";
+import { agenda } from "./care.js";
 import { showAlarm, VIB } from "./alarm.js";
 import { toast } from "./ui.js";
+import { L } from "./lang.js";
 
 const KEY = "t_rem", DAY = 864e5, FOLLOW = [0, 30, 120];
 const DEF = { mode: "alarm", sound: true, tune: "embun", vol: .7, vibrate: true, secs: 60, follow: true };
 export const prefs = () => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...DEF }; } };
 export function setPrefs(p) { const v = { ...prefs(), ...p }; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} shareWithSW(v); return v; }
 /** Service worker tidak bisa membaca localStorage, jadi pengaturan disalin ke Cache. */
-export async function shareWithSW(v = prefs()) { try { const c = await caches.open("temanii-prefs"); await c.put("./prefs.json", new Response(JSON.stringify({ title: APP.disguiseName, mode: v.mode, sound: v.sound, vibrate: v.vibrate }), { headers: { "Content-Type": "application/json" } })); } catch {} }
+export async function shareWithSW(v = prefs()) { try { const c = await caches.open("temanii-prefs"); await c.put("./prefs.json", new Response(JSON.stringify({ title: APP.disguiseName, body: L("Waktunya catatan harian", "Time for your daily notes"), mode: v.mode, sound: v.sound, vibrate: v.vibrate }), { headers: { "Content-Type": "application/json" } })); } catch {} }
 
 export const canNotify = () => "Notification" in window;
 export async function askPermission() { if (!canNotify()) return "unsupported"; return Notification.requestPermission(); }
@@ -29,26 +31,29 @@ export const LEN_WEEKS = 26, LEN_WINDOW = 14; // suntikan lanjutan tiap 26 mingg
 export const lenNext = (last) => addDays(parseYmd(last), LEN_WEEKS * 7);
 const at9 = (d) => { const x = new Date(d); x.setHours(9, 0, 0, 0); return x.getTime(); };
 /** Susun pengingat dari jadwal obat. meds: {arv, prep, pep}, doses: dosis hari ini, extra: {len, pickup}. */
-export function buildSchedule({ meds, doses, len, pickup, follow = true, now = Date.now() }) {
-  const ev = [], mins = new Set(), off = follow ? FOLLOW : [0];
+export function buildSchedule({ meds, doses, len, pickup, dates = [], follow = true, now = Date.now() }) {
+  const ev = [], soon = [], mins = new Set(), off = follow ? FOLLOW : [0];
   for (const [kind, m] of Object.entries(meds)) {
     if (!m || m.active === false || m.regimen === "211" || !m.times?.length) continue;
     const end = kind === "pep" && m.startDate ? parseYmd(m.startDate).getTime() + APP.clinical.pepDays * DAY : Infinity; if (now > end) continue;
-    m.times.forEach((t, slot) => { const [h, mi] = t.split(":").map(Number); off.forEach((o) => mins.add((h * 60 + mi + o) % 1440));
-      for (const k of [-1, 0, 1]) { const d = addDays(new Date(now), k), key = ymd(d); if (doses.some((x) => x.kind === kind && x.date === key && x.slot === slot) || (m.startDate && key < m.startDate)) continue;
+    // Obat mingguan atau yang segera selesai: dikirim ke server sebagai tanggal tertentu, bukan setiap hari.
+    const daily = !m.days?.length && !(m.endDate && parseYmd(m.endDate).getTime() - now < 14 * DAY); if (m.endDate && ymd(new Date(now)) > m.endDate) continue;
+    m.times.forEach((t, slot) => { const [h, mi] = t.split(":").map(Number); if (daily) off.forEach((o) => mins.add((h * 60 + mi + o) % 1440)); else for (let i = 0; i < 29; i++) { const d = addDays(new Date(now), i); if (!dueOn(m, ymd(d))) continue; d.setHours(h, mi, 0, 0); soon.push(d.getTime()); }
+      for (const k of [-1, 0, 1]) { const d = addDays(new Date(now), k), key = ymd(d); if (!dueOn(m, key) || doses.some((x) => x.kind === kind && x.date === key && x.slot === slot) || (m.startDate && key < m.startDate)) continue;
         const b = new Date(d); b.setHours(h, mi, 0, 0); for (const o of off) { const at = b.getTime() + o * 6e4; if (at < end) ev.push({ at, key: `${kind}-${slot}-${key}-${o}` }); } } });
   }
   const once = []; if (len?.lastInjection && len.active !== false) { const n = lenNext(len.lastInjection); for (const k of [-14, -7, 0, 7]) once.push(at9(addDays(n, k))); if (len.startDate && !len.day2) once.push(at9(addDays(parseYmd(len.startDate), 1))); }
   if (pickup) { once.push(at9(addDays(parseYmd(pickup), -1)), at9(parseYmd(pickup))); }
+  for (const d of dates) once.push(at9(addDays(parseYmd(d), -1)), at9(parseYmd(d)));
   for (const at of once) ev.push({ at, key: "once-" + at });
-  ev.sort((a, b) => a.at - b.at); return { ev, mins: [...mins].sort((a, b) => a - b).slice(0, 24), once: once.filter((t) => t > now).sort((a, b) => a - b).slice(0, 12), next: ev.find((e) => e.at > now)?.at || 0 };
+  ev.sort((a, b) => a.at - b.at); return { ev, mins: [...mins].sort((a, b) => a - b).slice(0, 24), once: [...new Set([...once, ...soon])].filter((t) => t > now).sort((a, b) => a - b).slice(0, 40), next: ev.find((e) => e.at > now)?.at || 0 };
 }
 let timers = [], sched = [], t0 = 0;
 const firedKey = "t_rem_fired"; const fired = () => { try { return JSON.parse(localStorage.getItem(firedKey) || "{}"); } catch { return {}; } };
 const mark = (k) => { const f = fired(), n = Date.now(); for (const x of Object.keys(f)) if (n - f[x] > 3 * DAY) delete f[x]; f[k] = n; try { localStorage.setItem(firedKey, JSON.stringify(f)); } catch {} };
 export function fire(test = false) {
-  const p = prefs(); if (p.mode === "alarm") { showAlarm({ prefs: p, onOpen: () => { location.hash = test ? "#/pengingat" : "#/beranda"; }, onSnooze: () => { timers.push(setTimeout(() => fire(test), 10 * 6e4)); toast("Diingatkan lagi 10 menit kemudian, selama aplikasi terbuka."); } }); if (document.hidden) notify("Waktunya catatan harian"); }
-  else { notify("Waktunya catatan harian"); if (!document.hidden) toast("Waktunya catatan harian.", 6000); }
+  const p = prefs(); if (p.mode === "alarm") { showAlarm({ prefs: p, onOpen: () => { location.hash = test ? "#/pengingat" : "#/beranda"; }, onSnooze: () => { timers.push(setTimeout(() => fire(test), 10 * 6e4)); toast("Diingatkan lagi 10 menit kemudian, selama aplikasi terbuka."); } }); if (document.hidden) notify(L("Waktunya catatan harian", "Time for your daily notes")); }
+  else { notify(L("Waktunya catatan harian", "Time for your daily notes")); if (!document.hidden) toast("Waktunya catatan harian.", 6000); }
 }
 function ring(e) { if (fired()[e.key] || !uid()) return; mark(e.key); fire(); }
 /** Saat aplikasi kembali aktif: bunyikan pengingat yang lewat ≤ 15 menit (timer bisa tertunda di latar belakang). */
@@ -57,8 +62,8 @@ let syncT = 0;
 /** Muat ulang jadwal obat lalu pasang pengingat. Aman dipanggil berkali-kali. */
 export function syncReminders() { clearTimeout(syncT); syncT = setTimeout(() => doSync().catch((e) => console.warn("pengingat", e)), 250); }
 async function doSync() {
-  if (!uid()) return; const [arv, prep, pep, len, doses] = await Promise.all([getMed("arv"), getMed("prep"), getMed("pep"), getMed("preplen"), listDoses(2)]);
-  const s = buildSchedule({ meds: { arv, prep, pep }, doses, len, pickup: arv?.active !== false && arv?.nextPickupDate ? arv.nextPickupDate : "", follow: prefs().follow });
+  if (!uid()) return; const [all, conds, doses] = await Promise.all([listMeds(), listConditions().catch(() => []), listDoses(2)]), meds = Object.fromEntries(all.map((m) => [m.id, m])), { preplen: len, arv } = meds; delete meds.preplen;
+  const s = buildSchedule({ meds, doses, len, dates: agenda(conds).filter((e) => !e.late).slice(0, 8).map((e) => e.date), pickup: arv?.active !== false && arv?.nextPickupDate ? arv.nextPickupDate : "", follow: prefs().follow });
   timers.forEach(clearTimeout); timers = []; sched = s.ev; t0 = Date.now();
   for (const e of s.ev) { const d = e.at - Date.now(); if (d > 0 && d < DAY) timers.push(setTimeout(() => ring(e), d)); }
   await updatePush(s);

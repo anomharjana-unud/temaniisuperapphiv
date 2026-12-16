@@ -1,4 +1,5 @@
 // Chat ala WhatsApp: pengguna ↔ pendamping, kotak masuk pendamping, dan grup komunitas. Semua isi terenkripsi end-to-end.
+import { LOC } from "../lang.js";
 import { APP } from "../config.js";
 import { auth, EmailAuthProvider, reauthenticateWithCredential, db, doc, onSnapshot } from "../firebase.js";
 import { saveProfile, companionByCode, raiseFlag, listRooms, list, query, collection, where, uid, markChatRead } from "../store.js";
@@ -74,7 +75,7 @@ function bindConversation(ctx, chat, { owner, who, peerUid, peerName, companionI
   const iv = setInterval(typing, 1500); ctx.cleanup.push(() => clearInterval(iv));
   const vis = () => read(); document.addEventListener("visibilitychange", vis); ctx.cleanup.push(() => document.removeEventListener("visibilitychange", vis));
   const from = who === "user" ? "user" : "pendamping";
-  const fmtT = (t) => new Date(t).toLocaleString("id-ID", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtT = (t) => new Date(t).toLocaleString(LOC, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return {
     send: (msg, opts = {}) => CD.sendConversation(owner, from, peerUid, msg, { companionId, ...opts }),
     onSend: (msg) => CD.sendConversation(owner, from, peerUid, msg, { companionId }),

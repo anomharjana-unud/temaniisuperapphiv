@@ -11,8 +11,9 @@ import { myOwned, withdraw } from "../study.js";
 import { download, ago, fmtDate, ymd } from "../util.js";
 import { getA11y, setA11y, applyA11y, canSpeak, speak, stopSpeak, idVoices, voiceLabel, voiceHelp, whenVoices } from "../a11y.js";
 import { a11yControls, bindA11yControls } from "../help.js";
+import { langSwitch, L } from "../lang.js";
 
-const SHARE = [["adherence", "Kepatuhan minum obat"], ["stock", "Stok, jadwal obat, dan kunjungan"], ["lab", "Hasil lab"], ["symptoms", "Keluhan dan efek samping"], ["screenings", "Hasil skrining (TB, SRQ-20, dll.)"]];
+const SHARE = [["adherence", "Kepatuhan minum obat"], ["stock", "Stok, jadwal obat, dan kunjungan"], ["lab", "Hasil lab"], ["symptoms", "Keluhan dan efek samping"], ["screenings", "Hasil skrining (TB, SRQ-20, dll.)"], ["conditions", "Diagnosis dan rencana pengobatan"], ["measures", "Tensi, gula darah, dan berat badan"]];
 const sw = (key, label, on) => `<div class="between" style="min-height:48px"><span class="small" style="font-size:14px">${label}</span><button role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="sw" data-k="${key}" style="width:48px;height:28px;border-radius:14px;border:none;padding:3px;display:flex;justify-content:${on ? "flex-end" : "flex-start"};background:${on ? "var(--p)" : "var(--line2)"}"><span style="width:22px;height:22px;border-radius:11px;background:#fff"></span></button></div>`;
 
 async function reauth(pin) { const u = auth.currentUser; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, pin)); }
@@ -28,7 +29,7 @@ export function privasi(ctx) {
       ${sw("sound", "Bunyi saat ada pesan baru", soundSetting.on)}
       <div class="between" style="min-height:48px"><label class="small" style="font-size:14px" for="la">Kunci otomatis setelah</label><select id="la" class="in" style="width:auto;min-height:40px"><option value="60000">1 menit</option><option value="300000">5 menit</option><option value="900000">15 menit</option></select></div>
       <button class="btn sm gray" data-act="pin">Ganti PIN</button></section>
-    <a class="card link" href="#/tampilan" style="flex-direction:row;align-items:center;padding:14px"><span class="flex1"><b>Tampilan & aksesibilitas</b><br><span class="small muted">Ukuran tulisan, kontras, suara, tur</span></span>${icon.next}</a>
+    <a class="card link" href="#/tampilan" style="flex-direction:row;align-items:center;padding:14px"><span class="flex1"><b>Tampilan & aksesibilitas</b><br><span class="small muted">Bahasa, ukuran tulisan, kontras, suara, tur</span></span>${icon.next}</a>
     <section class="card" style="gap:0"><b>Yang bisa dilihat pendampingmu</b><span class="tiny muted" style="padding-bottom:4px">${p.companionId ? `Terhubung dengan ${esc(p.companionName || "pendamping")}. Bisa diubah atau dicabut kapan saja.` : "Belum terhubung dengan pendamping."}</span>
       ${SHARE.map(([k, l]) => sw("share:" + k, l, share[k])).join("")}
       ${p.companionId ? `<button class="btn sm gray" data-act="unlink" style="margin-top:8px">Putuskan dari pendamping</button>` : ""}</section>
@@ -68,10 +69,10 @@ export async function akses(ctx) {
     <section class="card">${logs.map((l) => `<div class="between small"><span>${esc(l.viewerName || "Pendamping/admin")} · ${esc(l.what || "")}</span><span class="muted">${ago(l.at)}</span></div>`).join("") || `<span class="small muted">Belum ada akses tercatat.</span>`}</section>` }) };
 }
 
-const SAMPLE = "Hai, senang bertemu denganmu lagi. Hari ini, sudah sempat istirahat? Pelan-pelan saja. Kalau ada yang ingin kamu tanyakan, aku siap membacakannya untukmu.";
+const SAMPLE = L("Hai, senang bertemu denganmu lagi. Hari ini, sudah sempat istirahat? Pelan-pelan saja. Kalau ada yang ingin kamu tanyakan, aku siap membacakannya untukmu.", "Hi, good to see you again. Have you had a chance to rest today? Take it slowly. Whenever you want, I can read this page to you.");
 function voiceUi(v) {
   const vs = idVoices(), cur = vs.find((x) => x.v.voiceURI === v.voice) || vs[0];
-  return `${vs.length ? `<label class="small">Pilih suara<select class="in" id="vc">${vs.map((x) => `<option value="${esc(x.v.voiceURI)}" ${x === cur ? "selected" : ""}>${esc(voiceLabel(x))}</option>`).join("")}</select></label>${cur.q < 35 ? `<span class="small muted">Suara di HP ini masih sederhana. ${voiceHelp()}</span>` : ""}` : `<div class="card warn" style="padding:10px 12px"><span class="small"><b>Suara Bahasa Indonesia belum ada di perangkat ini.</b> ${voiceHelp()}</span></div>`}
+  return `${vs.length ? `<label class="small">Pilih suara<select class="in" id="vc">${vs.map((x) => `<option value="${esc(x.v.voiceURI)}" ${x === cur ? "selected" : ""}>${esc(voiceLabel(x))}</option>`).join("")}</select></label>${cur.q < 35 ? `<span class="small muted">Suara di HP ini masih sederhana. ${voiceHelp()}</span>` : ""}` : `<div class="card warn" style="padding:10px 12px"><span class="small"><b>${L("Suara Bahasa Indonesia belum ada di perangkat ini.", "This device has no English voice yet.")}</b> ${voiceHelp()}</span></div>`}
     <div class="grid2"><label class="small" for="rate">Kecepatan <b id="ro">${String(v.rate).replace(".", ",")}×</b><input id="rate" type="range" min="0.6" max="1.4" step="0.05" value="${v.rate}" style="width:100%"></label><label class="small" for="pitch">Nada<input id="pitch" type="range" min="0.8" max="1.2" step="0.05" value="${v.pitch}" aria-label="Nada suara" style="width:100%"></label></div>
     <button type="button" class="btn sm" data-act="try" ${vs.length ? "" : "disabled"}>${ico("play")} Coba suara</button><span class="tiny muted">Materi edukasi yang punya rekaman tim Temanii diputar dengan suara manusia.</span>`;
 }
@@ -80,6 +81,7 @@ function voiceUi(v) {
 export function tampilan(ctx) {
   const row = (k, label, hint, on) => `<div class="between hs-row"><span><b>${label}</b><br><span class="tiny muted">${hint}</span></span><button type="button" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" class="sw ${on ? "on" : ""}" data-hs="${k}"><span></span></button></div>`;
   const render = () => { const v = getA11y(), h = document.documentElement; return page({ title: "Tampilan & aksesibilitas", sub: "Berlaku di perangkat ini", back: ctx.user ? (ctx.isStaff ? "#/staf" : "#/menu") : "#/sambutan", body: `
+    <section class="card"><b>Bahasa / Language</b>${langSwitch()}</section>
     <section class="card" style="gap:12px"><div class="hs-a11y">${a11yControls(v)}</div>
       ${row("readable", "Huruf mudah dibaca", "Huruf lebih jelas dengan jarak antarhuruf lebih lega", v.readable)}
       ${row("bold", "Teks tebal", "Semua tulisan lebih tebal", v.bold)}

@@ -2,9 +2,12 @@
 import { APP } from "../config.js";
 import { endSession } from "../session.js";
 import { auth, signOut } from "../firebase.js";
-import { db, doc, collection, query, where, setDoc, updateDoc, addDoc, list, sortBy, getProfile, getMed, listDoses, listItems, addItem, sendMessage, watchMessages, logAccess, uid, listMyChats, markChatRead } from "../store.js";
+import { db, doc, collection, query, where, setDoc, updateDoc, addDoc, list, sortBy, getProfile, listMeds, listConditions, listDoses, listItems, addItem, sendMessage, watchMessages, logAccess, uid, listMyChats, markChatRead } from "../store.js";
 import { esc, onAct, toast, modal, $, logoSvg } from "../ui.js";
-import { adherence, missedInARow, stockDays, ago, fmtDate, fmtShort, ymd, fmtTime } from "../util.js";
+import { adherence, missedInARow, stockDays, ago, fmtDate, fmtShort, ymd, fmtTime, dueOn } from "../util.js";
+import { medName } from "./parts.js";
+import { COND, agenda } from "../care.js";
+import { bpClass, gluClass } from "../risk.js";
 import { POINT_ACTIONS } from "../defaults.js";
 import { forgetPin } from "../lock.js";
 import { conversationPreview } from "../chatdata.js";
@@ -40,14 +43,19 @@ async function myCode(ctx) {
 
 async function riskOf(u) {
   const share = u.share || {}, out = { u, tags: [], adh7: null, stock: null };
-  const [arv, doses] = await Promise.all([share.stock ? getMed("arv", u.id).catch(() => null) : null, share.adherence ? listDoses(14, u.id).catch(() => []) : []]);
-  if (share.adherence && arv) {
-    const d = doses.filter((x) => x.kind === "arv"); const a = adherence(d, arv, 7); out.adh7 = a.pct;
-    const row = missedInARow(d, arv); if (row >= APP.clinical.missedInARowFlag) out.tags.push(["danger", `${row} dosis terlewat`]);
-    if (a.pct != null && a.pct < APP.clinical.adherenceFlagPct) out.tags.push(["warn", "Kepatuhan turun"]);
+  const [meds, doses, conds] = await Promise.all([share.stock ? listMeds(u.id).catch(() => []) : [], share.adherence ? listDoses(14, u.id).catch(() => []) : [], share.conditions ? listConditions(u.id).catch(() => []) : []]);
+  const on = meds.filter((m) => m.id !== "preplen" && m.active !== false && !(m.endDate && m.endDate < ymd())), tb = conds.find((c) => c.id === "tb" && c.active !== false); out.pmo = !!tb?.pmo;
+  let exp = 0, got = 0;
+  if (share.adherence) for (const m of on) {
+    const d = doses.filter((x) => x.kind === m.id), a = adherence(d, m, 7), row = missedInARow(d, m), n = medName(m.id, m); exp += a.expected; got += a.taken;
+    if (m.cond === "tb" ? row >= 1 : row >= APP.clinical.missedInARowFlag) out.tags.push([m.cond === "tb" || row > 2 ? "danger" : "warn", `${n}: ${row} hari terlewat`]);
+    else if (a.pct != null && a.pct < APP.clinical.adherenceFlagPct) out.tags.push(["warn", `${n}: kepatuhan turun`]);
   }
-  if (arv) { out.stock = stockDays(arv); if (out.stock != null && out.stock <= APP.clinical.stockCriticalDays) out.tags.push(["danger", "Stok kritis"]);
-    if (arv.nextPickupDate && arv.nextPickupDate < ymd() && (Date.now() - new Date(arv.nextPickupDate)) / 864e5 > 2) out.tags.push(["danger", "Kunjungan terlewat"]); }
+  if (exp) out.adh7 = Math.round((got / exp) * 100);
+  for (const m of on) { const k = stockDays(m); if (k == null) continue; if (out.stock == null || k < out.stock) out.stock = k; if (k <= APP.clinical.stockCriticalDays) out.tags.push(["danger", `Stok ${medName(m.id, m)} kritis`]);
+    if (m.nextPickupDate && m.nextPickupDate < ymd() && (Date.now() - new Date(m.nextPickupDate)) / 864e5 > 2) out.tags.push(["danger", "Kunjungan terlewat"]); }
+  const late = agenda(conds).filter((e) => e.late && (Date.now() - new Date(e.date)) / 864e5 > 2); if (late.length) out.tags.push(["warn", `${late[0].t} terlewat`]);
+  if (out.pmo) out.tags.push(["", "PMO TB"]);
   if (!u.lastSeen || (Date.now() - u.lastSeen) / 864e5 > APP.clinical.inactiveFlagDays) out.tags.push(["warn", `Tidak aktif ${u.lastSeen ? Math.round((Date.now() - u.lastSeen) / 864e5) + " hari" : ""}`]);
   return out;
 }
@@ -96,13 +104,13 @@ export async function dasbor(ctx, [tab = "hari"]) {
     r.pv = c ? await conversationPreview(r.u.id, c).catch(() => "") : "";
   }
   for (const f of flags) { const r = risks.find((x) => x.u.id === f.uid); if (r) r.tags.unshift([f.level === "merah" ? "danger" : "warn", f.type.replace(/_/g, " ")]); }
-  const shown = tab === "semua" ? risks : risks.filter((r) => r.tags.length);
+  const shown = tab === "semua" ? risks : risks.filter((r) => r.tags.some((t) => t[0]));
   const score = (r) => (r.prio ? 100 : 0) + r.tags.filter((t) => t[0] === "danger").length * 10 + (r.unread ? 5 : 0) + r.tags.length;
   shown.sort((a, b) => score(b) - score(a) || (b.chat?.lastAt || 0) - (a.chat?.lastAt || 0));
   const avg = risks.filter((r) => r.adh7 != null); const avgPct = avg.length ? Math.round(avg.reduce((s, r) => s + r.adh7, 0) / avg.length) : null;
   return { wide: true, html: staffShell(ctx, tab === "semua" ? "semua" : "hari", tab === "semua" ? "Semua dampingan" : `Selamat bertugas, ${esc(ctx.profile.displayName || "")}`, `
     <div class="kpis"><div class="kpi"><span class="small muted">Dampingan aktif</span><b>${people.length}</b><span class="tiny muted">Kode pendamping: ${esc(code.id)}</span></div>
-      <div class="kpi" style="background:var(--danger-bg);border-color:var(--danger-line)"><span class="small" style="color:var(--danger-ink)">Perlu dihubungi</span><b style="color:var(--danger-ink)">${risks.filter((r) => r.tags.length).length}</b><span class="tiny" style="color:var(--danger-ink)">${flags.length} tanda dari aplikasi</span></div>
+      <div class="kpi" style="background:var(--danger-bg);border-color:var(--danger-line)"><span class="small" style="color:var(--danger-ink)">Perlu dihubungi</span><b style="color:var(--danger-ink)">${risks.filter((r) => r.tags.some((t) => t[0])).length}</b><span class="tiny" style="color:var(--danger-ink)">${flags.length} tanda dari aplikasi</span></div>
       <div class="kpi"><span class="small muted">Rata-rata kepatuhan 7 hari</span><b>${avgPct ?? "–"}${avgPct != null ? "%" : ""}</b><span class="tiny muted">dari ${avg.length} dampingan yang mengizinkan</span></div>
       <div class="kpi"${unreadTotal ? ' style="border-color:var(--p);background:var(--p-tint)"' : ""}><span class="small muted">Pesan belum dibaca</span><b style="color:var(--p-dark)">${unreadTotal}</b><span class="tiny muted">dari ${risks.filter((r) => r.unread).length} dampingan</span></div></div>
     ${"Notification" in window && Notification.permission === "default" ? `<section class="card soft" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap"><span class="small">Aktifkan notifikasi agar tahu ada pesan masuk saat tab ini tidak sedang dilihat. Isi pesan tidak ditampilkan.</span><button class="btn sm" data-act="notif">Aktifkan notifikasi</button></section>` : ""}
@@ -120,16 +128,19 @@ export async function dampingan(ctx, [id]) {
   const u = await getProfile(id).catch(() => null); if (!u || u.companionId !== uid()) { toast("Hanya pendamping yang ditunjuk pengguna ini yang bisa membuka datanya."); ctx.go("#/staf"); return null; }
   logAccess(id, "membuka data dampingan", ctx.profile.displayName || "Pendamping").catch(() => {});
   const share = u.share || {}; const safe = (p) => p.catch(() => null);
-  const [arv, doses, labs, sym, scr, flags] = await Promise.all([share.stock ? safe(getMed("arv", id)) : null, share.adherence ? safe(listDoses(30, id)) : null, share.lab ? safe(listItems("labs", id)) : null, share.symptoms ? safe(listItems("symptoms", id)) : null, share.screenings ? safe(listItems("screenings", id)) : null,
+  const [meds0, conds, meas, doses, labs, sym, scr, flags] = await Promise.all([share.stock ? safe(listMeds(id)) : null, share.conditions ? safe(listConditions(id)) : null, share.measures ? safe(listItems("measures", id)) : null, share.adherence ? safe(listDoses(30, id)) : null, share.lab ? safe(listItems("labs", id)) : null, share.symptoms ? safe(listItems("symptoms", id)) : null, share.screenings ? safe(listItems("screenings", id)) : null,
     list(query(collection(db, "flags"), where("companionId", "==", uid()), where("uid", "==", id), where("resolved", "==", false))).catch(() => [])]);
-  const a = arv && doses ? adherence(doses.filter((d) => d.kind === "arv"), arv, 30) : null;
+  const meds = (meds0 || []).filter((m) => m.id !== "preplen" && m.active !== false), arv = meds.find((m) => m.id === "arv") || meds[0] || null, adh = (m) => (doses ? adherence(doses.filter((d) => d.kind === m.id), m, 30) : null), a = arv ? adh(arv) : null, ag = agenda(conds || []);
+  const today = (m) => (!doses || !dueOn(m, ymd()) ? "" : (m.times || []).every((_, i) => doses.some((d) => d.kind === m.id && d.date === ymd() && d.slot === i && d.status !== "terlewat")) ? "hari ini sudah" : "hari ini belum");
   const panel = (t, ok, body) => `<section class="card"><b>${t}</b>${ok ? body : `<span class="small muted">Tidak dibagikan oleh dampingan.</span>`}</section>`;
   return { wide: true, html: staffShell(ctx, "semua", esc(u.displayName || u.alias), `
-    <div class="kpis"><div class="kpi"><span class="small muted">Status</span><b style="font-size:18px">${esc({ positif: "Dalam pengobatan", negatif: "Tetap negatif", tidak_tahu: "Belum tahu status", baru: "Baru tahu status" }[u.hivStatus] || "-")}</b><span class="tiny muted">${esc(u.city || "")}</span></div>
+    <div class="kpis"><div class="kpi"><span class="small muted">Status</span><b style="font-size:18px">${esc({ positif: "Dalam pengobatan", negatif: "Tetap negatif", tidak_tahu: "Belum tahu status", baru: "Baru tahu status" }[u.hivStatus] || "Pengguna umum")}</b><span class="tiny muted">${esc(u.city || "")}</span></div>
       <div class="kpi"><span class="small muted">Kepatuhan 30 hari</span><b>${a?.pct ?? "–"}${a?.pct != null ? "%" : ""}</b></div><div class="kpi"><span class="small muted">Stok obat</span><b>${arv ? stockDays(arv) + " hari" : "–"}</b></div><div class="kpi"><span class="small muted">Aktif terakhir</span><b style="font-size:18px">${ago(u.lastSeen)}</b></div></div>
     ${flags.length ? `<section class="card danger"><b>Tanda terbuka</b>${flags.map((f) => `<div class="between small"><span>${esc(f.type.replace(/_/g, " "))}${f.note ? " · " + esc(f.note) : ""} · ${ago(f.at)}</span><button class="btn sm gray" data-act="resolve" data-id="${esc(f.id)}">Tandai selesai</button></div>`).join("")}</section>` : ""}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px">
-      ${panel("Obat dan kunjungan", !!share.stock, arv ? `<span class="small">Jam ${esc((arv.times || []).join(", "))} · ${arv.pillsPerDose || 1} butir · regimen ${esc(arv.regimen || "-")}</span><span class="small">Ambil obat berikutnya: ${esc(arv.nextPickup || "belum diatur")}</span><button class="btn sm gray" data-act="visit">Catat kunjungan</button>` : `<span class="small muted">Belum ada data obat.</span>`)}
+      ${panel("Obat dan kunjungan", !!share.stock, (meds.map((m) => { const x = adh(m); return `<div class="between small"><span><b>${esc(medName(m.id, m))}</b> · ${esc((m.times || []).join(", "))}<br><span class="muted">${[x?.pct != null ? `patuh ${x.pct}% (${x.missed} terlewat)` : "", today(m), stockDays(m) != null ? `stok ${stockDays(m)} hari` : ""].filter(Boolean).join(" · ")}</span></span></div>`; }).join("") || `<span class="small muted">Belum ada data obat.</span>`) + (arv?.nextPickup ? `<span class="small">Ambil obat berikutnya: ${esc(arv.nextPickup)}</span>` : "") + `<button class="btn sm gray" data-act="visit">Catat kunjungan</button>`)}
+      ${panel("Diagnosis dan rencana", !!share.conditions, (conds || []).filter((c) => c.active !== false && COND[c.id]).map((c) => { const e = ag.find((x) => x.code === c.id); return `<div class="small"><b>${COND[c.id].name}</b>${c.pmo ? ` <span class="badge">Kamu PMO</span>` : ""}<br><span class="muted">${COND[c.id].stages?.find(([k]) => k === c.stage)?.[1] || ""}${e ? ` · ${e.t} ${fmtDate(e.date)}${e.late ? " (terlewat)" : ""}` : ""}</span></div>`; }).join("") || `<span class="small muted">Belum ada.</span>`)}
+      ${panel("Tensi, gula, dan berat", !!share.measures, (meas || []).slice(0, 6).map((m) => { const w = m.t === "td" ? bpClass(m.s, m.d)[1] : m.t === "gula" ? gluClass(m.v, m.ctx)[1] : "good"; return `<div class="between small"><span>${{ td: `Tensi <b>${m.s}/${m.d}</b>`, gula: `Gula <b>${m.v}${m.ctx === "a1c" ? "% (HbA1c)" : " mg/dL"}</b>`, bb: `Berat <b>${m.kg} kg</b>`, lemak: `LDL <b>${m.ldl || "–"}</b> · total <b>${m.tc || "–"}</b>` }[m.t] || ""}${w === "critical" || w === "serious" ? ` <span class="badge ${w === "critical" ? "danger" : "warn"}">tinggi</span>` : ""}</span><span class="muted">${m.date ? fmtShort(m.date) : ""}</span></div>`; }).join("") || `<span class="small muted">Tidak ada.</span>`)}
       ${panel("Hasil lab", !!share.lab, (labs || []).slice(0, 6).map((l) => `<div class="between small"><span>${esc(l.type)} · ${fmtDate(l.date)}</span><b>${l.undetectable ? "Tidak terdeteksi" : esc(l.value)}</b></div>`).join("") + `<button class="btn sm gray" data-act="lab">Tambah hasil lab</button>`)}
       ${panel("Keluhan 30 hari", !!share.symptoms, (sym || []).slice(0, 6).map((s) => `<div class="between small"><span>${esc((s.items || []).join(", "))} · ${esc(s.level)}</span><span class="muted">${fmtShort(ymd(new Date(s.at)))}</span></div>`).join("") || `<span class="small muted">Tidak ada.</span>`)}
       ${panel("Skrining", !!share.screenings, (scr || []).slice(0, 6).map((s) => `<div class="between small"><span>${esc(s.type === "instrumen" ? s.title : s.type)}${s.band?.label ? " · " + esc(s.band.label) : ""}${s.score != null ? " · skor " + s.score : ""}${s.level ? " · " + esc(s.level) : ""}${s.positive ? " · perlu tindak lanjut" : ""}</span><span class="muted">${fmtShort(ymd(new Date(s.at)))}</span></div>`).join("") || `<span class="small muted">Tidak ada.</span>`)}
@@ -140,7 +151,7 @@ export async function dampingan(ctx, [id]) {
       onAct(r, { ...staffLogout,
         resolve: async (el) => { await updateDoc(doc(db, "flags", el.dataset.id), { resolved: true, resolvedBy: uid(), resolvedAt: Date.now() }); ctx.go(`#/dampingan/${id}`); },
         points: async () => { const a = $("#pa", r).value; await addDoc(collection(db, "claims"), { uid: id, companionId: uid(), action: a, evidence: $("#pe", r).value.slice(0, 40), status: "disetujui", points: POINT_ACTIONS[a].points, reviewer: uid(), reviewerName: ctx.profile.displayName || "", reviewedAt: Date.now(), at: Date.now() }); toast("Poin diberikan."); },
-        lab: async () => { const v = await modal(`<form class="stack"><h2>Tambah hasil lab</h2><select class="in" name="type"><option value="vl">Viral load</option><option value="cd4">CD4</option><option value="hbsag">Hepatitis B</option><option value="hcv">Hepatitis C</option><option value="sifilis">Sifilis</option></select><input class="in" type="date" name="date" required><input class="in" name="value" placeholder="Hasil"><label class="row small"><input type="checkbox" name="und" value="1"> Tidak terdeteksi</label><button class="btn" data-val="__form">Simpan</button></form>`);
+        lab: async () => { const v = await modal(`<form class="stack"><h2>Tambah hasil lab</h2><select class="in" name="type"><option value="vl">Viral load</option><option value="cd4">CD4</option><option value="hbsag">Hepatitis B</option><option value="hcv">Hepatitis C</option><option value="sifilis">Sifilis</option><option value="dahak">Dahak TB</option></select><input class="in" type="date" name="date" required><input class="in" name="value" placeholder="Hasil"><label class="row small"><input type="checkbox" name="und" value="1"> Tidak terdeteksi</label><button class="btn" data-val="__form">Simpan</button></form>`);
           if (v) { await addItem("labs", { type: v.type, date: v.date, value: v.value || "", undetectable: v.und === "1" }, id); toast("Tersimpan."); ctx.go(`#/dampingan/${id}`); } },
         visit: async () => { const v = await modal(`<form class="stack"><h2>Catat kunjungan</h2><select class="in" name="type"><option value="ambil_obat">Ambil obat</option><option value="konsultasi">Konsultasi</option><option value="lab">Cek lab</option></select><input class="in" type="date" name="date" required><input class="in" name="note" placeholder="Catatan singkat"><button class="btn" data-val="__form">Simpan</button></form>`);
           if (v) { await addItem("visits", v, id); toast("Tersimpan."); } }

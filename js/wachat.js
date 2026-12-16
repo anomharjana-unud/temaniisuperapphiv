@@ -2,6 +2,7 @@
 // Fitur: tekan lama untuk memilih (balas, bintang, sematkan, salin, teruskan, hapus untuk saya/semua, info, edit, laporkan),
 // geser untuk membalas, reaksi, emoji, foto, dokumen PDF, pesan suara, cari di chat, pesan tersemat & berbintang,
 // centang terkirim/diterima/dibaca dan "sedang mengetik…". Pesan yang diterima komponen ini SUDAH didekripsi.
+import { LOC } from "./lang.js";
 import { esc, toast, icon, modal, confirmBox } from "./ui.js";
 import { MEDIA_MAX, EDIT_WINDOW, DELETE_ALL_WINDOW } from "./chatdata.js";
 
@@ -76,15 +77,15 @@ const PALETTE = ["#B23A48", "#C2410C", "#86295F", "#1E7563", "#A15C07", "#45517A
 export const colorFor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
 export const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 export const avatar = (name, cls = "") => `<span class="av ${cls}" style="--avc:${colorFor(name)}">${esc(initials(name))}</span>`;
-const hhmm = (t) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
+const hhmm = (t) => new Date(t).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
 function dayLabel(t) {
   const d = new Date(t), now = new Date(); const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const b = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const diff = Math.round((b - a) / 864e5);
   if (diff === 0) return "Hari ini"; if (diff === 1) return "Kemarin";
-  if (diff < 7) return d.toLocaleDateString("id-ID", { weekday: "long" });
-  return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  if (diff < 7) return d.toLocaleDateString(LOC, { weekday: "long" });
+  return d.toLocaleDateString(LOC, { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }
-export function chatTime(t) { const l = dayLabel(t); return l === "Hari ini" ? hhmm(t) : l === "Kemarin" ? "Kemarin" : new Date(t).toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit", year: "2-digit" }); }
+export function chatTime(t) { const l = dayLabel(t); return l === "Hari ini" ? hhmm(t) : l === "Kemarin" ? "Kemarin" : new Date(t).toLocaleDateString(LOC, { day: "2-digit", month: "2-digit", year: "2-digit" }); }
 const fullTime = (t) => `${dayLabel(t)}, ${hhmm(t)}`;
 const dur = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round((s || 0) % 60)).padStart(2, "0")}`;
 const kb = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
