@@ -1,4 +1,5 @@
 // "Nilai Temanii": rating bintang, saran & masukan (tampil di aplikasi), dan kuesioner penilaian untuk studi.
+import { toTop } from "../viewport.js";
 import { db, doc, collection, query, where, limit, getDoc, setDoc, updateDoc, list, uid, getSetting } from "../store.js";
 import { increment } from "../firebase.js";
 import { page, esc, nl2br, icon, ico, toast, onAct, confirmBox, $ } from "../ui.js";
@@ -62,7 +63,7 @@ async function kuesioner(ctx) {
       wd: async () => { if (!(await confirmBox("Tarik jawabanmu?", "Semua penilaian yang pernah kamu kirim akan dihapus dari data studi.", "Tarik"))) return; await withdraw(mine); toast("Jawabanmu sudah dihapus."); ctx.go("#/nilai/kuesioner"); },
       go: () => { const f = formView(EVAL, { done: "Kirim penilaian", onDone: async (s) => { const ans = cleanAnswers(s.vals); for (const k of ["suka", "ubah"]) if (ans[k]) ans[k] = maskPersonal(ans[k]);
         const { nps, mauq, ...subs } = evalScores(ans); void nps; await submitOwned("evaluations", { iid: EVAL.id, iver: EVAL.version, answers: ans, score: mauq, subs, rid: await researchId(), demo: demo(), at: dayStamp(), consent: true }); try { localStorage.setItem("t_eval", String(Date.now())); } catch {}
-        z.innerHTML = `<section class="card good" style="align-items:center;text-align:center;padding:26px 18px">${ico("check", 40)}<b style="font-size:18px">Penilaianmu terkirim</b><span class="small">Terima kasih. Jawabanmu membantu Temanii jadi lebih baik untuk semua.</span><a class="btn" href="#/beranda">Ke beranda</a></section>`; scrollTo(0, 0); } }); z.innerHTML = f.html; f.mount(z); scrollTo(0, 0); } }); } };
+        z.innerHTML = `<section class="card good" style="align-items:center;text-align:center;padding:26px 18px">${ico("check", 40)}<b style="font-size:18px">Penilaianmu terkirim</b><span class="small">Terima kasih. Jawabanmu membantu Temanii jadi lebih baik untuk semua.</span><a class="btn" href="#/beranda">Ke beranda</a></section>`; toTop(); } }); z.innerHTML = f.html; f.mount(z); toTop(); } }); } };
 }
 
 /** Ajakan menilai di Beranda: muncul setelah 14 hari memakai aplikasi, paling sering tiap 90 hari. */

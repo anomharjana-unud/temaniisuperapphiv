@@ -1,4 +1,5 @@
 // Penyakit tidak menular: cek jantung & gula, hasil ukur, paru, dan deteksi dini kanker.
+import { toTop } from "../viewport.js";
 import { L } from "../lang.js";
 import * as R from "../risk.js";
 import { CANCER_RED, cervixDue, isHiv } from "../care.js";
@@ -49,7 +50,7 @@ export async function cekJantung(ctx, [view]) {
     const keep = () => { let bad = ""; r.querySelectorAll("[data-n]").forEach((e) => { const v = num(e.value); if (e.value.trim() && (v < +e.dataset.mn || v > +e.dataset.mx)) bad ||= `${r.querySelector(`label[for="${e.id}"]`).textContent}: ${e.dataset.mn}–${e.dataset.mx}`; b[e.id] = v || ""; }); r.querySelectorAll("input[type=range]").forEach((e) => (b[e.id] = +e.value)); return bad; }, re = () => { r.innerHTML = render(); };
     r.addEventListener("input", (e) => { if (e.target.type === "range") r.querySelector(`[data-o="${e.target.id}"]`).textContent = F[e.target.id](+e.target.value); });
     r.addEventListener("click", (e) => { const k = e.target.closest("[data-pick]"), c = e.target.closest("[data-check]"); if (k) { keep(); b[k.dataset.pick] = k.dataset.val; re(); } if (c) { b[c.dataset.check] = !b[c.dataset.check]; re(); } });
-    onAct(r, { prev: () => { keep(); step--; re(); scrollTo(0, 0); }, next: async (el) => { const bad = keep(), err = r.querySelector("#err"); if (bad) return (err.textContent = bad); if (step === 1 && (!b.kg || !b.cm)) return (err.textContent = L("Isi berat dan tinggi badan.", "Enter your weight and height.")); if (step === 1 && !b.s !== !b.d) return (err.textContent = L("Isi kedua angka tekanan darah, atau kosongkan keduanya.", "Enter both blood pressure numbers, or leave both blank.")); if (step < 3) { step++; re(); return scrollTo(0, 0); }
+    onAct(r, { prev: () => { keep(); step--; re(); toTop(); }, next: async (el) => { const bad = keep(), err = r.querySelector("#err"); if (bad) return (err.textContent = bad); if (step === 1 && (!b.kg || !b.cm)) return (err.textContent = L("Isi berat dan tinggi badan.", "Enter your weight and height.")); if (step === 1 && !b.s !== !b.d) return (err.textContent = L("Isi kedua angka tekanan darah, atau kosongkan keduanya.", "Enter both blood pressure numbers, or leave both blank.")); if (step < 3) { step++; re(); return toTop(); }
       el.disabled = true; await savePlan("ptm", { b }); const s = summary(b, p, A); await addItem("measures", { t: "bb", kg: b.kg, w: b.w || 0, date: ymd() }); if (b.s && !(td && td.s === b.s && td.d === b.d)) await addItem("measures", { t: "td", s: b.s, d: b.d, date: ymd() });
       await addItem("screenings", { type: "ptm", bmi: +s.bmi.toFixed(1), find: s.find, ...(s.cvd != null ? { cvd: +s.cvd.toFixed(3) } : {}), positive: s.flag, level: s.flag ? "tinggi" : "rendah" }); ctx.go("#/cek-jantung/hasil"); } }); } };
 }

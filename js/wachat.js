@@ -2,6 +2,7 @@
 // Fitur: tekan lama untuk memilih (balas, bintang, sematkan, salin, teruskan, hapus untuk saya/semua, info, edit, laporkan),
 // geser untuk membalas, reaksi, emoji, foto, dokumen PDF, pesan suara, cari di chat, pesan tersemat & berbintang,
 // centang terkirim/diterima/dibaca dan "sedang mengetik…". Pesan yang diterima komponen ini SUDAH didekripsi.
+import { viewBox } from "./viewport.js";
 import { LOC } from "./lang.js";
 import { esc, toast, icon, modal, confirmBox } from "./ui.js";
 import { MEDIA_MAX, EDIT_WINDOW, DELETE_ALL_WINDOW } from "./chatdata.js";
@@ -232,7 +233,7 @@ export function mountChat(opt) {
     f.innerHTML = QUICK_REACT.map((e) => `<button type="button" data-r="${e}" aria-label="Reaksi ${e}" ${m.reactions?.[opt.meId] === e ? 'aria-pressed="true"' : ""}>${e}</button>`).join("");
     document.body.appendChild(f);
     const top = b.top - f.offsetHeight - 8 < 70 ? b.bottom + 8 : b.top - f.offsetHeight - 8;
-    f.style.top = Math.min(innerHeight - f.offsetHeight - 80, Math.max(66, top)) + "px";
+    f.style.top = Math.min(viewBox().top + viewBox().h - f.offsetHeight - 80, Math.max(66, top)) + "px";
     f.style.left = Math.max(8, Math.min(m.mine ? b.right - f.offsetWidth : b.left, innerWidth - f.offsetWidth - 8)) + "px";
     f.onclick = (e) => { const x = e.target.closest("[data-r]"); if (!x) return; opt.onReact(m, x.dataset.r); clearSel(); };
   }

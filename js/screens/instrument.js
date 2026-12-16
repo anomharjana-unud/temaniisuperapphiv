@@ -1,4 +1,5 @@
 // Pengisian instrumen skrining buatan admin: daftar, persetujuan, formulir, dan hasil.
+import { toTop } from "../viewport.js";
 import { localize } from "../lang.js";
 import { db, doc, getDoc, listInstruments, forAudience, addItem, listItems, raiseFlag, CTX } from "../store.js";
 import { page, esc, nl2br, icon, ico, onAct, toast, $ } from "../ui.js";
@@ -30,13 +31,13 @@ export async function instrumen(ctx, [id, sub]) {
   return { html: page({ title: "Skrining", back, body: `<div id="iz" class="stack" style="gap:12px">${intro()}</div>` }), mount(root) { const z = $("#iz", root);
     onAct(root, { st: (el) => { study = el.dataset.v === "1"; z.innerHTML = intro(); }, go: () => { const f = formView(x, { done: "Lihat hasil", crisis: crisis(), onDone: async (r) => {
       const answers = cleanAnswers(r.vals), band = r.band ? { label: r.band.label || "", tone: r.band.tone || "info", advice: r.band.advice || "", link: r.band.link || "" } : null, rec = { type: "instrumen", iid: id, title: x.title, iver: x.version || 1, answers, score: r.score, max: r.max, band, subs: r.subs };
-      if (preview) { z.innerHTML = resultHtml(x, { ...rec, at: Date.now() }) + `<a class="btn gray" href="${back}">Kembali ke editor</a>`; return scrollTo(0, 0); }
+      if (preview) { z.innerHTML = resultHtml(x, { ...rec, at: Date.now() }) + `<a class="btn gray" href="${back}">Kembali ke editor</a>`; return toTop(); }
       await addItem("screenings", rec);
       const risky = r.alerts.length > 0, bad = risky || ["serious", "critical"].includes(band?.tone); bump(["instrumentStats", id], ["done", ...(study ? ["shared"] : []), ...(bad ? ["flag"] : [])]);
       if (bad && CTX.companionId && CTX.profile?.share?.screenings) raiseFlag("instrumen", risky || band?.tone === "critical" ? "merah" : "kuning", x.title.slice(0, 120)).catch(() => {});
       if (study) { const a = { ...answers }; for (const it of x.items) if (["text", "long"].includes(it.type) && a[it.name]) a[it.name] = maskPersonal(a[it.name]);
         await submitOwned("responses", { iid: id, iver: x.version || 1, answers: a, score: r.score, max: r.max, band: band?.label || "", subs: r.subs, rid: await researchId(), demo: demo(), at: dayStamp(), consent: true }).catch((e) => { console.warn(e); toast("Hasilmu tersimpan, tetapi salinan untuk studi belum terkirim."); }); }
-      ctx.go(`#/instrumen/${encodeURIComponent(id)}/hasil`); } }); z.innerHTML = f.html; f.mount(z); scrollTo(0, 0); } }); } };
+      ctx.go(`#/instrumen/${encodeURIComponent(id)}/hasil`); } }); z.innerHTML = f.html; f.mount(z); toTop(); } }); } };
 }
 function resultHtml(x, r) {
   const same = r.iver === (x.version || 1), { vis } = compute(x, r.answers || {}), items = x.items.filter((i) => isAnswer(i.type) && r.answers?.[i.name] != null && (same ? vis.has(i.name) : true) && (i.type !== "calc" || i.show)), b = r.band, link = /^(#\/|https:\/\/)/.test(b?.link || "") ? b.link : "", due = dueOf(x, r);

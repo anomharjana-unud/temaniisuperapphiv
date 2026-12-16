@@ -1,4 +1,5 @@
 // Mitra Temanii: pendaftaran (praktik mandiri / institusi) dan dasbor mitra (online, pesanan, layanan, profil, keuangan).
+import { toTop } from "../viewport.js";
 import { auth } from "../firebase.js";
 import { page, esc, onAct, toast, modal, confirmBox, icon, ico } from "../ui.js";
 import { db, doc, setDoc, deleteDoc, updateDoc, addDoc, collection, onSnapshot } from "../store.js";
@@ -122,7 +123,7 @@ export async function mitraDaftar(ctx, [step]) {
   };
   const render = () => page({ title: pt.status === "rejected" ? "Perbaiki pendaftaran mitra" : "Pendaftaran mitra", sub: `Langkah ${s + 1} dari 6: ${STEPS[s]}`, back: "#/mitra", body: body() });
   return { html: render(), mount(r) {
-    const re = () => { r.innerHTML = render(); window.scrollTo(0, 0); };
+    const re = () => { r.innerHTML = render(); toTop(); };
     r.addEventListener("submit", async (e) => {
       e.preventDefault(); const f = e.target; const v = formVals(f); const n = +f.dataset.f;
       try {

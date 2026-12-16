@@ -208,7 +208,7 @@ async function room(ctx, rid) {
   const item = (x) => `<a class="wa-item ${x.s.unread ? "unread" : ""}" href="#/ruang/${esc(x.id)}" ${x.id === rid ? 'aria-current="page"' : ""}>${avatar(x.name)}<span class="m"><span class="l1"><b>${esc(x.name)}</b><span>${x.s.at ? chatTime(x.s.at) : ""}</span></span>
     <span class="l2"><span>${x.s.member ? (x.s.text ? `${esc(x.s.name)}: ${esc(x.s.text)}` : esc(x.desc || "")) : `<em>Gabung</em> · ${esc(x.desc || "")}`}</span>${x.s.unread ? `<b class="cnt">${x.s.unread > 99 ? "99+" : x.s.unread}</b>` : ""}</span></span></a>`;
   const listHtml = `<nav class="wa-list" aria-label="Grup komunitas">
-    <div style="display:flex;align-items:center;gap:6px;padding:calc(10px + env(safe-area-inset-top)) 8px 8px;background:#5E1B27;color:#fff;position:sticky;top:0;z-index:2">
+    <div style="display:flex;align-items:center;gap:6px;padding:calc(10px + var(--sat)) 8px 8px;background:#5E1B27;color:#fff;position:sticky;top:0;z-index:2">
       <a class="icon-btn" href="${ctx.isStaff ? "#/staf" : "#/dukungan"}" aria-label="Kembali" style="background:transparent;border:none;color:#fff">${icon.back}</a><b style="flex:1;font-size:18px">Komunitas</b></div>
     <div style="padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line3)">${avatar(myName, "sm")}<span class="flex1 small"><span class="tiny muted">Kamu tampil sebagai</span><br><b>${esc(myName)}</b></span>${ctx.isStaff ? `<span class="badge">Moderator</span>` : `<button class="btn sm gray" data-act="rand">Ganti nama</button>`}</div>
     <div class="wa-items">${list.map(item).join("")}</div>

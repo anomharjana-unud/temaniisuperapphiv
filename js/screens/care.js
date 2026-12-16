@@ -1,4 +1,5 @@
 // Topik kesehatan, skrining TB/IMS/sifilis/hepatitis B, dan rencana pendampingan pengobatan per kondisi.
+import { toTop } from "../viewport.js";
 import { L } from "../lang.js";
 import { TOPICS, topicsOf, isHiv, TB_Q, TB_R, tbScreen, IMS_Q, IMS_R, imsScreen, HEPB_R, hepbPanel, COND, SRC, TB_DUR, schedule, agenda, titerStatus, injGap, condOf } from "../care.js";
 import { apri } from "../risk.js";
@@ -56,8 +57,8 @@ export async function tb(ctx) {
   const render = () => page({ title: L("Skrining TB", "TB screening"), back: "#/kesehatanku", body: (res ? result() : form()) + sources(["tbso", "tb"]) });
   return { html: render(), mount(r) { const re = () => { r.innerHTML = render(); };
     r.addEventListener("click", (e) => { const y = e.target.closest("[data-yn]"); if (y) { a[y.dataset.yn] = y.dataset.val === "1"; re(); } });
-    onAct(r, { r: (el) => { tog(r0, el.dataset.k); re(); }, again: () => { res = null; for (const k of Object.keys(a)) delete a[k]; re(); scrollTo(0, 0); },
-      done: async () => { res = tbScreen(a, [...r0], hiv); await addItem("screenings", { type: "tb", answers: a, risk: [...r0], level: res.level, positive: res.positive }); if (res.positive) await raiseFlag("tb_gejala", res.level === "darurat" ? "merah" : "kuning"); re(); scrollTo(0, 0); },
+    onAct(r, { r: (el) => { tog(r0, el.dataset.k); re(); }, again: () => { res = null; for (const k of Object.keys(a)) delete a[k]; re(); toTop(); },
+      done: async () => { res = tbScreen(a, [...r0], hiv); await addItem("screenings", { type: "tb", answers: a, risk: [...r0], level: res.level, positive: res.positive }); if (res.positive) await raiseFlag("tb_gejala", res.level === "darurat" ? "merah" : "kuning"); re(); toTop(); },
       hasil: async () => { const v = await modal(`<h2>${L("Apa hasil dari petugas?", "What did staff tell you?")}</h2><div class="stack">${[["so", L("TB sensitif obat (SO)", "Drug-sensitive TB")], ["ro", L("TB resistan obat (RO)", "Drug-resistant TB")], ["tpt", L("Tidak sakit TB, mendapat obat pencegahan", "No active TB, got preventive medicine")], ["neg", L("Tidak sakit TB", "No active TB")]].map(([k, l]) => `<button class="opt" data-val="${k}">${l}</button>`).join("")}</div>`);
         if (!v) return; if (v === "neg") { toast(L("Syukurlah. Ulangi skrining bila muncul gejala.", "Good news. Screen again if symptoms appear.")); return ctx.go("#/kesehatanku"); } ctx.go("#/rawat/tb/atur/" + v); } }); } };
 }
@@ -77,8 +78,8 @@ export async function ims(ctx) {
     <button class="btn gray" data-act="again">${L("Ulangi", "Start over")}</button>${notDx()}`; };
   const render = () => page({ title: L("Cek infeksi menular seksual", "STI check"), back: "#/kesehatanku", body: (res ? result() : form()) + sources(["ims", "imsid", "sif"]) });
   return { html: render(), mount(r) { const re = () => { r.innerHTML = render(); };
-    onAct(r, { s: (el) => { tog(sel, el.dataset.k); re(); }, r: (el) => { tog(r0, el.dataset.k); re(); }, again: () => { res = null; sel.clear(); re(); scrollTo(0, 0); },
-      done: async () => { res = imsScreen([...sel], [...r0]); await addItem("screenings", { type: "ims", items: [...sel, ...(!sel.size && res.level === "rutin" ? ["risiko"] : [])], risk: [...r0], level: res.level, result: res.level }); if (res.level === "darurat") await raiseFlag("keluhan_berat", "merah", "Skrining IMS"); re(); scrollTo(0, 0); } }); } };
+    onAct(r, { s: (el) => { tog(sel, el.dataset.k); re(); }, r: (el) => { tog(r0, el.dataset.k); re(); }, again: () => { res = null; sel.clear(); re(); toTop(); },
+      done: async () => { res = imsScreen([...sel], [...r0]); await addItem("screenings", { type: "ims", items: [...sel, ...(!sel.size && res.level === "rutin" ? ["risiko"] : [])], risk: [...r0], level: res.level, result: res.level }); if (res.level === "darurat") await raiseFlag("keluhan_berat", "merah", "Skrining IMS"); re(); toTop(); } }); } };
 }
 
 // ---------- hasil tes sifilis ----------

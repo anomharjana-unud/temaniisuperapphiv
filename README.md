@@ -77,6 +77,11 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 - Konten edukasi, FAQ, kuis, layanan, dan hadiah **tidak perlu diubah di kode**. Kelola dari **Panel Admin**.
 - Setiap kali file diubah, naikkan `CACHE` di `sw.js` (misalnya `temanii-v2`) agar pengguna mendapat versi terbaru.
 
+## Versi 7.1
+
+- **Bingkai layar** (`js/viewport.js`): halaman tidak digulir; hanya `#app` yang digulir, setinggi layar yang terlihat. Pakai `toTop()`/`pageY()`, bukan `window.scrollTo`. Di CSS pakai `var(--vvh)` (tinggi), `var(--sat)`/`var(--sab)` (jarak aman), dan `var(--toph)` (tinggi kepala), bukan `100vh` atau `env()`.
+- **Asisten Temanii** menggantikan nama "Teman". Nama model AI tidak ditampilkan.
+
 ## Fitur versi 7
 
 - **Topik kesehatan** (`#/topik`): pengguna memilih yang ingin dijaga. HIV menjadi salah satu pilihan.
@@ -191,7 +196,7 @@ Mengubah teks Indonesia di layar lama? Ubah juga kuncinya di `js/en.js`. Bila ti
   - Pesan krisis dijawab dengan teks tetap tanpa melewati AI.
   - Rujukan dari FAQ terverifikasi ikut dikirim agar jawaban akurat.
 - Pengguna menyetujui pemberitahuan privasi sekali sebelum memakai AI.
-- Tanpa internet, bila kuota penuh, atau bila `APP.ai.endpoint` masih kosong, Teman menjawab dari FAQ.
+- Tanpa internet, bila kuota penuh, atau bila `APP.ai.endpoint` masih kosong, Asisten Temanii menjawab dari FAQ.
 - Cara pasang: `ai-worker/PANDUAN-AI.md`. Model offline (wllama) sudah dihapus.
 
 ### Chat ala WhatsApp, lengkap
@@ -231,7 +236,7 @@ Mengubah teks Indonesia di layar lama? Ubah juga kuncinya di `js/en.js`. Bila ti
 
 ## Merilis versi baru (agar aplikasi terpasang ikut diperbarui)
 
-1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v7.0` → `temanii-v7.1`. Langkah ini yang memicu pembaruan di HP.
+1. Ubah file yang perlu, lalu **naikkan nama cache di `sw.js`**, misalnya `temanii-v7.1` → `temanii-v7.2`. Langkah ini yang memicu pembaruan di HP.
 2. Commit dan push. GitHub Pages butuh hingga ±10 menit untuk menyebarkan file baru.
 3. Di HP pengguna, aplikasi memeriksa versi baru setiap kali dibuka atau kembali aktif, dan setiap 30 menit. Bila ada, muncul bilah **"Versi baru Temanii sudah siap · Muat ulang"**. Jika diabaikan, versi baru tetap terpakai saat aplikasi dibuka berikutnya.
 4. Nama, ikon, dan warna di `manifest.webmanifest` diperbarui oleh sistem HP sendiri. Di Android bisa butuh hingga sehari; di iPhone baru berubah setelah aplikasi dipasang ulang.
@@ -243,4 +248,4 @@ Mengubah teks Indonesia di layar lama? Ubah juga kuncinya di `js/en.js`. Bila ti
 - **Foto chat disimpan terenkripsi di Firestore**, bukan di Firebase Storage yang butuh Blaze. Ukurannya maksimal ±560 KB setelah kompresi, dan setiap foto memakai ±0,7 MB kuota (1 GiB gratis).
 - **Gambar konten publik** disimpan sebagai dokumen Firestore (`pubmedia`, maks. ±650 KB per gambar), bukan Storage. Video tidak diunggah: pakai tautan YouTube.
 - **Pesan suara dan PDF** disimpan terenkripsi di Firestore (maks. ±700 KB per berkas).
-- **AI** memakai paket gratis Gemini. Kuotanya terbatas per menit dan per hari; bila penuh, Teman menjawab dari FAQ.
+- **AI** memakai paket gratis Gemini. Kuotanya terbatas per menit dan per hari; bila penuh, Asisten Temanii menjawab dari FAQ.

@@ -1,4 +1,4 @@
-// Klien Tanya AI: mengirim pertanyaan ke Cloudflare Worker Temanii (yang meneruskan ke Gemini/Claude/OpenAI)
+// Klien Tanya AI: mengirim pertanyaan ke Cloudflare Worker Temanii (yang meneruskan ke penyedia AI)
 // dan menerima jawaban bertahap (streaming). Kunci API tidak pernah ada di aplikasi.
 import { APP } from "./config.js";
 import { auth } from "./firebase.js";

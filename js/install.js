@@ -1,7 +1,9 @@
 // Pilihan "Pasang aplikasi" atau "Lanjut di browser" pada pembukaan pertama.
 // Chrome/Edge/Samsung/Opera (Android & desktop): memakai beforeinstallprompt, sekali ketuk.
 // iPhone/iPad (Safari) tidak mengizinkan pemasangan otomatis, jadi ditampilkan langkah bergambar.
-import { toast } from "./ui.js";
+import { toast, icon } from "./ui.js";
+import { L } from "./lang.js";
+import { inApp } from "./viewport.js";
 
 const KEY = "t_install";
 export const isStandalone = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches || navigator.standalone === true;
@@ -42,7 +44,7 @@ export async function promptInstall() {
 /** Tampilkan lembar pilihan. force = tampilkan walau pernah memilih. */
 export function showInstallChoice(force = false) {
   if (isStandalone() || document.querySelector(".install-sheet")) return;
-  if (!force && localStorage.getItem(KEY)) return;
+  if (!force && (inApp || localStorage.getItem(KEY))) return; // di dalam aplikasi lain tidak bisa dipasang
   const el = document.createElement("div");
   el.className = "install-sheet";
   el.innerHTML = `<div class="install-card" role="dialog" aria-modal="true" aria-labelledby="ins-t">
@@ -74,3 +76,19 @@ export function showInstallChoice(force = false) {
 }
 
 window.addEventListener("appinstalled", () => { import("./usage.js").then((m) => m.trackInstall()).catch(() => {}); localStorage.setItem(KEY, "installed"); toast("Terpasang. Buka lewat ikon “Catatan” di layar utama."); });
+
+/** Dibuka dari dalam Instagram, Facebook, TikTok, dll.: sarankan pindah ke browser agar layar penuh dan pengingat berfungsi. */
+export function openInBrowserBar() {
+  if (!inApp || isStandalone() || document.querySelector(".oib")) return;
+  try { if (sessionStorage.getItem("t_oib")) return; } catch {}
+  const el = document.createElement("div"); el.className = "oib"; el.setAttribute("role", "note"); el.setAttribute("data-notr", "");
+  el.innerHTML = `<span class="flex1">${isIOS ? L("Tampilan lebih lega di Safari. Salin alamat, lalu tempel di Safari.", "More room in Safari. Copy the address and paste it there.") : L("Tampilan lebih lega di browser HP-mu.", "More room in your phone's browser.")}</span>
+    <button type="button" class="btn sm" data-o="go">${isIOS ? L("Salin", "Copy") : L("Buka", "Open")}</button><button type="button" class="icon-btn plain" data-o="x" style="margin:0" aria-label="${L("Tutup", "Close")}">${icon.x}</button>`;
+  el.addEventListener("click", async (e) => {
+    const o = e.target.closest("[data-o]")?.dataset.o; if (!o) return;
+    if (o === "go" && !isIOS) { location.href = `intent://${location.href.replace(/^https?:\/\//, "")}#Intent;scheme=${location.protocol.replace(":", "")};end`; return; }
+    if (o === "go") { try { await navigator.clipboard.writeText(location.href); toast(L("Alamat disalin. Tempel di Safari.", "Address copied. Paste it in Safari.")); } catch { toast(L("Ketuk menu ••• lalu pilih Buka di browser.", "Tap the ••• menu, then Open in browser.")); } return; }
+    try { sessionStorage.setItem("t_oib", "1"); } catch {} el.remove();
+  });
+  document.body.insertBefore(el, document.getElementById("app"));
+}

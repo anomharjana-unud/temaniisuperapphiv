@@ -1,4 +1,5 @@
 // Titik masuk: autentikasi, router, dan penjaga alur.
+import { toTop, startViewport } from "./viewport.js";
 import { bindHelp, maybeAutoTour, closeTour } from "./help.js";
 import { applyA11y } from "./a11y.js";
 import { APP } from "./config.js";
@@ -6,7 +7,7 @@ import { auth, configured, onAuthStateChanged } from "./firebase.js";
 import { getProfile, touch, setContext } from "./store.js";
 import { startChatWatch, applyBadges, setViewing } from "./chatmeta.js";
 import { $, page, loading, toast, setRailExtra } from "./ui.js";
-import { showInstallChoice } from "./install.js";
+import { showInstallChoice, openInBrowserBar } from "./install.js";
 import { setUid } from "./chatdata.js";
 import { loadLocalKeys } from "./crypto.js";
 import { startKeyService, stopKeyService } from "./bg.js";
@@ -62,7 +63,7 @@ export const ctx = {
 };
 
 let root = $("#app");
-bindHelp(); applyA11y();
+applyA11y(); startViewport(); bindHelp();
 ["(prefers-reduced-motion: reduce)", "(prefers-contrast: more)"].forEach((q) => matchMedia(q).addEventListener?.("change", () => applyA11y()));
 document.documentElement.lang = LANG;
 const trReady = EN ? import("./translate.js").then((m) => m.startTranslate()).catch((e) => console.warn("bahasa", e)) : null;
@@ -118,7 +119,7 @@ async function route() {
     applyBadges(root);
     firstPaint();
     maybeAutoTour();
-    if (!params.length || s.scrollTop !== false) window.scrollTo(0, 0);
+    if (!params.length || s.scrollTop !== false) toTop();
   } catch (e) {
     console.error(e); firstPaint();
     root.innerHTML = page({ title: "Terjadi kendala", back: "#/beranda", body: `<div class="card warn"><p>Halaman tidak bisa dimuat. Periksa koneksi internet, lalu coba lagi.</p><p class="tiny">${String(e.code || e.message || e).slice(0, 160)}</p></div><button class="btn" onclick="location.reload()">Muat ulang</button>` });
@@ -151,7 +152,7 @@ function labelTables(r) {
 let painted = false;
 function firstPaint() { if (painted) return; painted = true; window.__appReady?.(); }
 // Pengunjung tautan materi yang dibagikan tidak langsung ditawari pemasangan.
-document.addEventListener("splashdone", () => setTimeout(() => { if (!/^#\/(baca|info)\//.test(location.hash)) showInstallChoice(); }, 250));
+document.addEventListener("splashdone", () => setTimeout(() => { if (!/^#\/(baca|info)\//.test(location.hash)) showInstallChoice(); openInBrowserBar(); }, 250));
 // Laci menu pendamping/admin di layar sempit.
 document.addEventListener("click", (e) => {
   const st = e.target.closest(".staff"); if (!st) return;

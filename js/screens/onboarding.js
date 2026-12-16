@@ -18,13 +18,13 @@ const authErr = (e) => ({
 export function sambutan() {
   localStorage.setItem("t_seen", "1");
   return {
-    html: `<div style="position:relative;flex:1;display:flex;flex-direction:column;justify-content:flex-end;background:var(--p-dark);min-height:100vh;min-height:100dvh">
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff;padding:40px">
+    html: `<div style="position:relative;flex:1 0 auto;display:flex;flex-direction:column;justify-content:flex-end;background:var(--p-dark)">
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff;padding:clamp(20px,5vh,40px)">
         <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="25" cy="32" r="16" fill="none" stroke="#F5B8C1" stroke-width="5"/><circle cx="39" cy="32" r="16" fill="none" stroke="#fff" stroke-width="5"/></svg>
         <span style="font-size:28px;font-weight:700">${APP.name}</span>
       </div>
-      <button type="button" class="icon-btn help-btn" data-help aria-label="Bantuan, tur, dan aksesibilitas" style="position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;background:rgba(255,255,255,.14);color:#fff;border-color:transparent">?</button>
-      <section role="dialog" aria-labelledby="sj" style="background:#fff;border-radius:28px 28px 0 0;padding:24px 22px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px">
+      <button type="button" class="icon-btn help-btn" data-help aria-label="Bantuan, tur, dan aksesibilitas" style="position:absolute;top:calc(14px + var(--sat));right:14px;background:rgba(255,255,255,.14);color:#fff;border-color:transparent">?</button>
+      <section role="dialog" aria-labelledby="sj" style="background:#fff;border-radius:28px 28px 0 0;padding:24px 22px calc(28px + var(--sab));display:flex;flex-direction:column;gap:16px">
         ${langSwitch()}
         <h1 id="sj" style="margin:0;font-size:22px">Hai, selamat datang di ${APP.name}</h1>
         <p class="muted">${APP.name} menemanimu menjaga kesehatan: skrining, pengobatan yang teratur, dan dukungan untuk HIV, TB, IMS, hepatitis B, jantung, gula darah, dan lainnya.</p>

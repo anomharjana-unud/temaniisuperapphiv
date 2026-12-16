@@ -1,4 +1,5 @@
 // Skrining risiko (mengacu kriteria Juknis PrEP Kemenkes 2023), hasil, dan tes HIV (layanan atau mandiri).
+import { toTop } from "../viewport.js";
 import { stat, addItem, latestScreening, saveProfile, raiseFlag, request, addBooking, listServices, myBookings, myRequests } from "../store.js";
 import { page, esc, onAct, chips, yn, toast, modal, icon } from "../ui.js";
 import { ymd, addDays, fmtDate, fmtShort, code, HARI3 } from "../util.js";
@@ -49,7 +50,7 @@ export function skrining(ctx) {
         if (y) { const k = y.dataset.yn, v = y.dataset.val === "1"; if (k === "pep") a.pep = v; else a.b[k] = v; r.innerHTML = render(); }
       });
       onAct(r, {
-        next: () => { step = 2; r.innerHTML = render(); scrollTo(0, 0); },
+        next: () => { step = 2; r.innerHTML = render(); toTop(); },
         prev: () => { step = 1; r.innerHTML = render(); },
         done: async () => {
           const res = evaluate(a);

@@ -1,5 +1,6 @@
 // Mesin formulir: dipakai instrumen skrining buatan admin dan kuesioner penilaian aplikasi.
 // Satu spesifikasi (daftar pertanyaan) dipakai untuk menampilkan, memvalidasi, menghitung skor, dan membuat laporan.
+import { toTop } from "./viewport.js";
 import { esc, nl2br, icon, ico, bar, toast } from "./ui.js";
 import { evalExpr, truthy } from "./expr.js";
 
@@ -132,10 +133,10 @@ export function formView(spec, { done = "Kirim", onDone, crisis = "", start = {}
       if (b.dataset.gpsx) { delete ans[b.dataset.gpsx]; return paint(); }
       if (b.dataset.gps) { if (!navigator.geolocation) return toast("Perangkat ini tidak mendukung lokasi."); b.disabled = true; b.textContent = "Mencari lokasi…"; const n = b.dataset.gps;
         navigator.geolocation.getCurrentPosition((g) => { ans[n] = { lat: Math.round(g.coords.latitude * 100) / 100, lng: Math.round(g.coords.longitude * 100) / 100 }; delete errs[n]; paint(); }, () => { toast("Lokasi tidak diizinkan atau tidak ditemukan. Pertanyaan ini bisa dilewati bila tidak wajib.", 4500); paint(); }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }); return; }
-      if (b.dataset.fm === "prev") { const { vis } = compute(spec, ans); pi = next(-1, vis); errs = {}; paint(); scrollTo(0, 0); }
+      if (b.dataset.fm === "prev") { const { vis } = compute(spec, ans); pi = next(-1, vis); errs = {}; paint(); toTop(); }
       if (b.dataset.fm === "next") { const { vis, vals } = compute(spec, ans); errs = {}; for (const i of pages[pi].items) if (vis.has(i.name) && isAnswer(i.type) && i.type !== "calc") { const m = validate(i, ans[i.name], (n) => (vis.has(n) ? vals[n] : "")); if (m) errs[i.name] = m; }
         const bad = Object.keys(errs)[0]; if (bad) { paint(); root.querySelector(`[data-card="${CSS.escape(bad)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); return toast("Periksa jawaban yang ditandai."); }
-        const n = next(1, vis); if (n >= 0) { pi = n; paint(); scrollTo(0, 0); return; }
+        const n = next(1, vis); if (n >= 0) { pi = n; paint(); toTop(); return; }
         if (busy) return; busy = true; paint(); try { await onDone(scoreOf(spec, ans)); } catch (x) { console.error(x); toast("Belum terkirim. Periksa koneksi, lalu coba lagi.", 4000); } busy = false; if (root.isConnected) paint(); }
     });
     const onIn = (e) => { const t = e.target, it = items[t.dataset?.q]; if (!it || t.tagName === "BUTTON") return; const v = t.value;

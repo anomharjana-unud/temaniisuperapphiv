@@ -1,5 +1,6 @@
 // Bantuan per halaman: tombol "?" di kepala halaman membuka tips, tur terpandu, baca layar, dan aksesibilitas cepat.
 // Tur singkat juga tampil otomatis saat sebuah halaman dibuka pertama kali (bisa dimatikan).
+import { viewBox } from "./viewport.js";
 import { esc, icon, ico } from "./ui.js";
 import { L } from "./lang.js";
 import { getA11y, setA11y, SCALES, speak, stopSpeak, isSpeaking, canSpeak, pageText } from "./a11y.js";
@@ -115,12 +116,12 @@ export function startTour(k = routeKey()) {
       <div class="tour-btns">${i ? `<button type="button" class="btn sm gray" data-t="prev">Kembali</button>` : `<button type="button" class="btn sm gray" data-t="skip">Lewati</button>`}
       <button type="button" class="btn sm" data-t="next">${i === steps.length - 1 ? "Selesai" : "Lanjut"}</button></div>
       ${i === steps.length - 1 ? `<label class="tour-off"><input type="checkbox" data-t="off"> Jangan tampilkan tur otomatis lagi</label>` : ""}</div>`;
-    const card = tourEl.querySelector(".tour-card"), vw = innerWidth / z, vh = innerHeight / z, cw = Math.min(360, vw - 24);
+    const card = tourEl.querySelector(".tour-card"), vb = viewBox(), vw = vb.w, vh = vb.top + vb.h, cw = Math.min(360, vw - 24);
     card.style.width = cw + "px";
     const ch = card.offsetHeight;
     let left = r ? Math.min(Math.max(12, r.left / z + r.width / z / 2 - cw / 2), vw - cw - 12) : (vw - cw) / 2;
     let top = !r ? (vh - ch) / 2 : r.bottom / z + 14 + ch < vh ? r.bottom / z + 14 : r.top / z - ch - 14 >= 8 ? r.top / z - ch - 14 : vh - ch - 12;
-    card.style.left = left + "px"; card.style.top = Math.max(8, top) + "px";
+    card.style.left = left + "px"; card.style.top = Math.max(vb.top + 8, top) + "px";
     card.focus({ preventScroll: true });
   };
   tourEl.addEventListener("click", (e) => {
