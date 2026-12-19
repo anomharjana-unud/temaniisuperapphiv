@@ -19,7 +19,7 @@ const sub = (name, u = uid()) => collection(db, "users", u, name);
 const list = async (q) => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
 /** dir = -1: terbaru/terbesar dulu (bawaan); dir = 1: terkecil dulu. */
 const sortBy = (arr, k, dir = -1) => arr.sort((a, b) => { const x = a[k] ?? 0, y = b[k] ?? 0; return x > y ? dir : x < y ? -dir : 0; });
-export const USER_SUBS = ["doses", "meds", "labs", "visits", "symptoms", "screenings", "checkins", "conditions", "measures", "plans"];
+export const USER_SUBS = ["doses", "meds", "labs", "visits", "symptoms", "screenings", "checkins", "conditions", "measures", "plans", "records"];
 
 // ---------- profil ----------
 export async function getProfile(u = uid()) { const s = await getDoc(U(u)); return s.exists() ? { id: s.id, ...s.data() } : null; }
@@ -180,6 +180,9 @@ export async function deleteAllMyData() {
   await deleteDoc(doc(db, "appRatings", u)).catch(() => {}); await deleteDoc(doc(db, "users", u, "private", "research")).catch(() => {});
   await deleteDoc(doc(db, "stats", u)).catch(() => {});
   await deleteDoc(chatMeta(u)).catch(() => {});
+  // v8: izin akses layanan, kode kunjungan, permintaan pendamping, pendaftaran layanan/pendamping yang belum disetujui
+  for (const col of ["consents", "visitCodes"]) for (const d of (await getDocs(query(collection(db, col), where("uid", "==", u))).catch(() => ({ docs: [] }))).docs) { await deleteDoc(doc(db, col, d.id, "clinical", "summary")).catch(() => {}); await deleteDoc(d.ref).catch(() => {}); }
+  for (const col of ["companionRequests", "facilityApps", "companionApps"]) await deleteDoc(doc(db, col, u)).catch(() => {});
   // foto terenkripsi milik sendiri, serta keanggotaan & kunci grup komunitas
   for (const d of (await getDocs(query(collection(db, "media"), where("owner", "==", u))).catch(() => ({ docs: [] }))).docs) await deleteDoc(d.ref).catch(() => {});
   for (const r of await listRooms().catch(() => [])) { await deleteDoc(doc(db, "rooms", r.id, "keys", u)).catch(() => {}); await deleteDoc(doc(db, "rooms", r.id, "members", u)).catch(() => {}); }
@@ -189,6 +192,8 @@ export async function exportMyData() {
   const u = uid(), out = { profile: await getProfile(u) };
   for (const c of USER_SUBS) out[c] = await listItems(c, u, 1000);
   const r = await getDoc(doc(db, "appRatings", u)).catch(() => null); if (r?.exists()) out.appRating = r.data();
+  out.consents = await list(query(collection(db, "consents"), where("uid", "==", u))).catch(() => []);
+  out.bookings = await list(query(collection(db, "bookings"), where("uid", "==", u))).catch(() => []);
   return out;
 }
 

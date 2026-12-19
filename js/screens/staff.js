@@ -16,8 +16,8 @@ import { chats as chatState, onChange, setViewing, unread as unreadTotal } from 
 
 export function staffFrame(ctx, active, inner, cls = "") {
   document.body.classList.remove("has-nav");
-  const L = [["#/staf", "Hari ini", "hari"], ["#/staf/pesan", "Pesan", "pesan"], ["#/staf/semua", "Semua dampingan", "semua"], ["#/staf/permintaan", "Permintaan", "permintaan"], ["#/staf/poin", "Verifikasi Poin Sehat", "poin"], ["#/staf/kode", "Kode pendamping", "kode"], ["#/komunitas", "Komunitas (moderasi)", "komunitas"]];
-  const A = ctx.isAdmin ? [["#/admin", "Admin: moderasi", "a-moderasi"], ["#/admin/pengguna", "Admin: pengguna", "a-pengguna"], ["#/admin/mitra", "Admin: mitra Premium", "a-mitra"], ["#/admin/tarif", "Admin: layanan & tarif", "a-tarif"], ["#/admin/keuangan", "Admin: keuangan", "a-keuangan"], ["#/admin/sorotan", "Admin: sorotan beranda", "a-sorotan"], ["#/admin/konten", "Admin: konten", "a-konten"], ["#/admin/layanan", "Admin: layanan", "a-layanan"], ["#/admin/hadiah", "Admin: hadiah", "a-hadiah"], ["#/admin/instrumen", "Admin: instrumen skrining", "a-instrumen"], ["#/admin/laporan", "Laporan", "a-laporan"]] : [];
+  const L = [["#/staf", "Hari ini", "hari"], ["#/staf/pesan", "Pesan", "pesan"], ["#/staf/semua", "Semua dampingan", "semua"], ["#/staf/permintaan", "Permintaan", "permintaan"], ["#/staf/poin", "Verifikasi Poin Sehat", "poin"], ["#/staf/kode", "Kode pendamping", "kode"], ["#/staf/profil", "Profil & status online", "profil"], ["#/staf/ulasan", "Ulasan saya", "ulasan"], ["#/pengumuman", "Pengumuman", "pengumuman"], ["#/komunitas", "Komunitas (moderasi)", "komunitas"]];
+  const A = ctx.isAdmin ? [["#/admin", "Admin: moderasi", "a-moderasi"], ["#/admin/pengguna", "Admin: pengguna", "a-pengguna"], ["#/admin/mitra", "Admin: mitra Premium", "a-mitra"], ["#/admin/tarif", "Admin: layanan & tarif", "a-tarif"], ["#/admin/keuangan", "Admin: keuangan", "a-keuangan"], ["#/admin/pengumuman", "Admin: pengumuman & push", "a-pengumuman"], ["#/admin/fasyankes", "Admin: layanan kesehatan", "a-fasyankes"], ["#/admin/pendamping", "Admin: pendamping", "a-pendamping"], ["#/admin/ulasan", "Admin: ulasan", "a-ulasan"], ["#/admin/sorotan", "Admin: sorotan beranda", "a-sorotan"], ["#/admin/konten", "Admin: konten", "a-konten"], ["#/admin/layanan", "Admin: layanan", "a-layanan"], ["#/admin/hadiah", "Admin: hadiah", "a-hadiah"], ["#/admin/instrumen", "Admin: instrumen skrining", "a-instrumen"], ["#/admin/laporan", "Laporan", "a-laporan"]] : [];
   const cur = [...L, ...A].find(([, , k]) => k === active);
   return `<div class="staff ${cls}"><div class="sbar"><button class="icon-btn" data-act="drawer" aria-label="Buka menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b>${cur ? cur[1] : APP.name}</b><button type="button" class="icon-btn help-btn" data-help aria-label="Bantuan">?</button></div><div class="scrim"></div>
     <aside><div class="row" style="padding:0 6px 16px">${logoSvg(34)}<span><b>${APP.name}</b><br><span class="tiny" style="color:var(--accent-dark)">${ctx.isAdmin ? "Admin" : "Dasbor pendamping"}</span></span></div>
@@ -69,16 +69,24 @@ export async function dasbor(ctx, [tab = "hari"]) {
         <form id="cf" class="stack"><div class="grid2"><input class="in" name="name" value="${esc(code.name)}" placeholder="Nama tampil"><input class="in" name="org" value="${esc(code.org)}" placeholder="Organisasi"></div><input class="in" name="hours" value="${esc(code.hours)}" placeholder="Jam layanan, contoh 08.00–17.00"><button class="btn">Simpan</button></form></section>`),
       mount(r) { onAct(r, staffLogout); $("#cf", r).onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); await updateDoc(doc(db, "companionCodes", code.id), f); toast("Tersimpan."); }; } };
 
+  if (tab === "profil" || tab === "ulasan") return companionTab(ctx, tab);
   if (tab === "permintaan") {
-    const [reqs, books] = await Promise.all([mine("requests"), mine("bookings")]);
+    const [reqs, books0, creqs] = await Promise.all([mine("requests"), mine("bookings"), mine("companionRequests", [where("status", "==", "baru")]).catch(() => [])]);
+    const books = books0.filter((b) => !b.facilityId); // janji ke layanan yang punya akun dikelola layanan itu
     const name = (id) => esc(people.find((p) => p.id === id)?.displayName || "?");
     const T = { hivst: "Alat tes mandiri", notif_pasangan: "Notifikasi pasangan", stok_tambahan: "Stok obat tambahan", pindah: "Surat pindah layanan", diskriminasi: "Laporan diskriminasi" };
     const open = sortBy([...reqs.map((x) => ({ ...x, col: "requests" })), ...books.map((x) => ({ ...x, col: "bookings", type: "janji_" + x.purpose }))].filter((x) => x.status !== "selesai"), "at");
-    return { wide: true, html: staffShell(ctx, "permintaan", "Permintaan dampingan", `<div class="tbl-wrap"><table class="t"><thead><tr><th scope="col" style="width:16%">Dampingan</th><th scope="col" style="width:20%">Jenis</th><th scope="col" style="width:34%">Rincian</th><th scope="col" style="width:12%">Masuk</th><th scope="col" style="width:18%">Status</th></tr></thead><tbody>
+    const creqHtml = creqs.length ? `<h2>Permintaan didampingi (dari daftar pendamping)</h2>${creqs.map((q) => `<section class="card" style="gap:6px"><div class="between"><b>${esc(q.alias)}</b><span class="tiny muted">${ago(q.at)}</span></div>${q.note ? `<p class="small" style="margin:0">${esc(q.note)}</p>` : ""}
+      <div class="row" style="gap:6px"><button class="btn sm" data-act="creq" data-id="${esc(q.id)}" data-s="diterima">Terima</button><button class="btn sm gray" data-act="creq" data-id="${esc(q.id)}" data-s="ditolak">Tolak</button></div></section>`).join("")}` : "";
+    return { wide: true, html: staffShell(ctx, "permintaan", "Permintaan dampingan", `${creqHtml}<h2>Permintaan layanan</h2><div class="tbl-wrap"><table class="t"><thead><tr><th scope="col" style="width:16%">Dampingan</th><th scope="col" style="width:20%">Jenis</th><th scope="col" style="width:34%">Rincian</th><th scope="col" style="width:12%">Masuk</th><th scope="col" style="width:18%">Status</th></tr></thead><tbody>
         ${open.map((x) => `<tr><th scope="row"><a href="#/dampingan/${esc(x.uid)}">${name(x.uid)}</a></th><td>${esc(T[x.type] || (x.col === "bookings" ? "Janji layanan" : x.type))}</td><td class="small">${esc([x.contact && "Kontak: " + x.contact, x.mode && "Mode: " + x.mode, x.delivery && "Pengiriman: " + x.delivery, x.city && "Kota: " + x.city, x.service, x.from && `Pergi ${x.from}–${x.to}`, x.where, x.text, x.serviceName, x.slotLabel, x.code && "Kode " + x.code].filter(Boolean).join(" · "))}</td><td>${ago(x.at)}</td>
           <td><select class="in" style="min-height:36px" data-col="${x.col}" data-id="${esc(x.id)}">${["baru", "diproses", "selesai"].map((s) => `<option ${x.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></td></tr>`).join("") || `<tr><td colspan="5">Tidak ada permintaan terbuka.</td></tr>`}</tbody></table></div>
         <p class="small muted">Pesan tanpa nama untuk pasangan dikirim dari nomor layanan oleh petugas, tanpa menyebut nama dampingan.</p>`),
-      mount(r) { onAct(r, staffLogout); r.addEventListener("change", async (e) => { const s = e.target.closest("select[data-col]"); if (!s) return; await updateDoc(doc(db, s.dataset.col, s.dataset.id), { status: s.value, handledBy: uid(), handledAt: Date.now() }); toast("Status diperbarui."); }); } };
+      mount(r) { onAct(r, { ...staffLogout, creq: async (el) => { let reply = "";
+          if (el.dataset.s === "ditolak") { const v = await modal(`<form class="stack"><h2>Tolak permintaan</h2><textarea class="in" name="t" rows="2" maxlength="300" placeholder="Opsional: alasan atau saran pendamping lain"></textarea><div class="grid2"><button type="button" class="btn gray" data-val="">Batal</button><button class="btn">Tolak</button></div></form>`); if (v == null || v === "") return; reply = v.t || ""; }
+          await updateDoc(doc(db, "companionRequests", el.dataset.id), { status: el.dataset.s, decidedAt: Date.now(), ...(reply ? { reply: reply.slice(0, 300) } : {}) });
+          import("../reminders.js").then((m) => m.notifyPeer("creq", el.dataset.id)); toast(el.dataset.s === "diterima" ? "Diterima. Pengguna akan terhubung saat membuka aplikasinya." : "Permintaan ditolak."); ctx.go(location.hash); } });
+        r.addEventListener("change", async (e) => { const s = e.target.closest("select[data-col]"); if (!s) return; await updateDoc(doc(db, s.dataset.col, s.dataset.id), { status: s.value, handledBy: uid(), handledAt: Date.now() }); toast("Status diperbarui."); }); } };
   }
 
   if (tab === "poin") {
@@ -157,4 +165,33 @@ export async function dampingan(ctx, [id]) {
           if (v) { await addItem("visits", v, id); toast("Tersimpan."); } }
       });
     } };
+}
+
+// ---------- profil di daftar pendamping & ulasan ----------
+async function companionTab(ctx, tab) {
+  const { getDoc } = await import("../firebase.js");
+  const R = await import("../rating.js"), C = await import("./companions.js");
+  const snap = await getDoc(doc(db, "companions", uid())).catch(() => null), c = snap?.exists() ? snap.data() : null;
+  if (tab === "ulasan") {
+    const [rts, notes] = await Promise.all([R.ratingsForTarget(uid()), R.notesForTarget(uid())]); const sum = R.summarize(rts.filter((x) => !x.hidden));
+    return { wide: true, html: staffShell(ctx, "ulasan", "Ulasan saya", `<div class="kpis"><div class="kpi"><span class="small muted">Rata-rata</span><b>${sum.n ? sum.avg.toFixed(1) : "–"}</b><span>${R.stars(sum.avg)}</span><span class="tiny muted">${sum.n} penilaian dampingan</span></div><div class="kpi"><span class="small muted">Sering disebut</span><span class="small">${sum.tags.slice(0, 5).map(([t, n]) => `${esc(t)} (${n})`).join("<br>") || "-"}</span></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;align-items:start"><section class="card"><b>Ulasan</b>${R.reviewList(rts, { max: 60, reply: true })}</section><section class="card"><b>Saran pribadi</b>${notes.map((n) => `<div class="card soft small">${esc(n.text)}<span class="tiny muted">${ago(n.at)}</span></div>`).join("") || `<p class="small muted">Belum ada saran.</p>`}</section></div>`),
+      mount(r) { onAct(r, { ...staffLogout, reply: async (el) => { const v = await modal(`<form class="stack"><h2>Balas ulasan</h2><textarea class="in" name="t" rows="3" maxlength="500" required></textarea><div class="grid2"><button type="button" class="btn gray" data-val="">Batal</button><button class="btn">Kirim</button></div></form>`); if (!v?.t) return; await updateDoc(doc(db, "ratings", el.dataset.id), { reply: v.t.trim().slice(0, 500), replyAt: Date.now() }); ctx.go(location.hash); } }); } };
+  }
+  if (!c) return { wide: true, html: staffShell(ctx, "profil", "Profil di daftar pendamping", `<section class="card soft" style="max-width:620px"><p class="small">Akunmu belum terdaftar di daftar pendamping yang bisa dipilih pengguna. Dampingan tetap bisa terhubung lewat <a href="#/staf/kode">kode pendamping</a>. Untuk masuk daftar, minta admin mengaktifkannya di Admin → Pendamping.</p></section>`), mount(r) { onAct(r, staffLogout); } };
+  const on = C.isOnline(c) && localStorage.getItem("t_comp_off") !== "1";
+  return { wide: true, html: staffShell(ctx, "profil", "Profil & status online", `
+    <section class="card" style="max-width:620px;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px"><span><b>${on ? "Kamu tampil online" : "Kamu tampil offline"}</b><br><span class="small muted">Status online tampil di daftar pendamping saat aplikasi ini terbuka.</span></span><button class="btn ${on ? "gray" : ""}" data-act="online" data-on="${on ? 0 : 1}">${on ? "Tampil offline" : "Tampil online"}</button></section>
+    <form id="pf" class="card stack" style="max-width:620px;gap:10px">
+      <div class="fld"><label class="small" for="s_name"><b>Nama tampil</b></label><input class="in" id="s_name" name="name" value="${esc(c.name || "")}" required></div>
+      <div class="grid2"><div class="fld"><label class="small" for="s_org"><b>Organisasi</b></label><input class="in" id="s_org" name="org" value="${esc(c.org || "")}"></div><div class="fld"><label class="small" for="s_city"><b>Kota</b></label><input class="in" id="s_city" name="city" value="${esc(c.city || "")}"></div></div>
+      <div class="grid2"><div class="fld"><label class="small" for="s_langs"><b>Bahasa</b></label><input class="in" id="s_langs" name="langs" value="${esc((c.langs || []).join(", "))}"></div><div class="fld"><label class="small" for="s_hours"><b>Jam bisa dihubungi</b></label><input class="in" id="s_hours" name="hours" value="${esc(c.hours || "")}"></div></div>
+      <div class="fld"><label class="small" for="s_bio"><b>Perkenalan</b></label><textarea class="in" id="s_bio" name="bio" rows="3" maxlength="400">${esc(c.bio || "")}</textarea></div>
+      <div class="fld"><span class="small"><b>Fokus</b></span><div class="chips">${C.FOCUS.map(([k, l]) => `<label class="chip" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" name="focus" value="${k}" ${(c.focus || []).includes(k) ? "checked" : ""}>${esc(l)}</label>`).join("")}</div></div>
+      <label class="row small" style="gap:8px"><input type="checkbox" name="listed" ${c.listed !== false ? "checked" : ""}> Tampilkan saya di daftar pendamping</label>
+      <label class="row small" style="gap:8px"><input type="checkbox" name="full" ${c.full ? "checked" : ""}> Kuota penuh (tidak menerima permintaan baru)</label>
+      <button class="btn">Simpan</button></form>`),
+    mount(r) { onAct(r, { ...staffLogout, online: async (el) => { await C.setCompanionOnline(el.dataset.on === "1"); ctx.go(location.hash); } });
+      $("#pf", r).onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.target), f = Object.fromEntries(fd);
+        await updateDoc(doc(db, "companions", uid()), { name: f.name.slice(0, 60), org: f.org.slice(0, 80), city: f.city.slice(0, 60), langs: f.langs.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 8), hours: f.hours.slice(0, 80), bio: f.bio.slice(0, 400), focus: fd.getAll("focus").slice(0, 11), listed: !!f.listed, full: !!f.full }); toast("Profil tersimpan."); }; } };
 }

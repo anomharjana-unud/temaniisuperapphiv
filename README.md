@@ -77,6 +77,21 @@ js/screens/*.js         layar-layar (pengguna, pendamping, admin)
 - Konten edukasi, FAQ, kuis, layanan, dan hadiah **tidak perlu diubah di kode**. Kelola dari **Panel Admin**.
 - Setiap kali file diubah, naikkan `CACHE` di `sw.js` (misalnya `temanii-v2`) agar pengguna mendapat versi terbaru.
 
+## Versi 8
+
+Panduan pemasangan lengkap: **`server/PANDUAN-V8.md`**. Urutannya: aturan Firestore → Worker → web.
+
+- **Logo layar PIN** tidak lagi bertumpuk dengan tulisan "Catatan Harian" di layar HP kecil.
+- **Push saat aplikasi tertutup** untuk pengingat obat/alarm, chat, pesanan, antrean, catatan pemeriksaan, permintaan pendamping, dan pengumuman. Payload push kosong dan teks notifikasi netral. Atur di `#/notifikasi`.
+- **Rating & ulasan ala ojek daring** untuk layanan, nakes, mitra, dan pendamping. Ditanyakan setelah transaksi selesai, berisi tag, ulasan publik dengan alias, dan saran pribadi untuk perbaikan mutu.
+- **Peran Layanan (fasyankes):**
+  - pendaftaran dengan persetujuan admin, dan staf multi-peran lewat undangan;
+  - dasbor antrean, cek-in lewat QR atau kode dari **Kartu Pasien** (ID pasien tetap TMN-…);
+  - izin data per layanan yang bisa dicabut; data HIV terpisah dan mati secara bawaan.
+- **Catatan pemeriksaan (PHR):** nakes menulis keluhan, tanda vital, diagnosis, lab, resep, dan jadwal kontrol. Pasien memilih mana yang masuk ke Obatku dan pengingat.
+- **Pengumuman & push dari admin:** sasaran per peran, kota, atau topik, dan bisa dijadwalkan.
+- **Pilih pendamping:** daftar pendamping yang disetujui admin, lengkap dengan status online dan kuota. Pendaftaran pendamping mengikuti skema mitra. Cara lama dengan kode tetap ada.
+
 ## Versi 7.1
 
 - **Bingkai layar** (`js/viewport.js`): halaman tidak digulir; hanya `#app` yang digulir, setinggi layar yang terlihat. Pakai `toTop()`/`pageY()`, bukan `window.scrollTo`. Di CSS pakai `var(--vvh)` (tinggi), `var(--sat)`/`var(--sab)` (jarak aman), dan `var(--toph)` (tinggi kepala), bukan `100vh` atau `env()`.

@@ -110,9 +110,10 @@ export async function userChat(ctx) {
       <section class="card"><b>Hubungkan dengan pendamping</b><p class="small muted">Masukkan kode 6 angka dari pendamping sebaya atau manajer kasus di layananmu.</p>
         <input class="in" id="cc" inputmode="numeric" maxlength="8" placeholder="Kode pendamping" autocomplete="off"><button class="btn" data-act="link">Hubungkan</button>
         <span class="tiny muted">${LOCK} Chat dengan pendamping dienkripsi end-to-end.</span></section>
+      <a class="card link" href="#/pilih-pendamping" style="flex-direction:row;align-items:center"><span class="flex1"><b>Belum punya kode? Pilih pendamping dari daftar</b><br><span class="small muted">Pendamping & konselor terverifikasi, lengkap dengan status online dan ulasan</span></span>${icon.next}</a>
       <a class="card link" href="#/asisten" style="flex-direction:row;align-items:center"><span class="flex1"><b>Ngobrol dengan AI dulu</b><br><span class="small muted">Jawaban cepat, tanpa identitas</span></span>${icon.next}</a>` }),
       mount(r) { onAct(r, { link: async () => { const c = $("#cc", r).value.trim(); const cd = await companionByCode(c).catch(() => null); if (!cd) return toast("Kode tidak ditemukan.");
-        await saveProfile({ companionId: cd.uid, companionName: cd.name || "Pendamping", companionOrg: cd.org || "", companionHours: cd.hours || "" }); await ctx.refresh(); toast("Terhubung."); ctx.go("#/chat"); } }); } };
+        await saveProfile({ companionId: cd.uid, companionName: cd.name || "Pendamping", companionOrg: cd.org || "", companionHours: cd.hours || "", companionSince: Date.now() }); await ctx.refresh(); toast("Terhubung."); ctx.go("#/chat"); } }); } };
   }
   const name = p.companionName || "Pendamping";
   const sub = `Pendamping${p.companionOrg ? " · " + esc(p.companionOrg) : ""}${p.companionHours ? " · " + esc(p.companionHours) : ""}`;

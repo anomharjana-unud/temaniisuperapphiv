@@ -101,6 +101,8 @@ export async function sendConversation(u, from, peerUid, msg, { priority = false
     [from === "user" ? "userReadAt" : "staffReadAt"]: now, [from === "user" ? "userTypingAt" : "staffTypingAt"]: 0 };
   if (priority) meta.priorityAt = now;
   await setDoc(convMeta(u), meta, { merge: true });
+  // Notifikasi push ke lawan bicara (isi tetap netral; server menentukan penerimanya sendiri).
+  import("./reminders.js").then((m) => m.notifyPeer("chat", u)).catch(() => {});
 }
 export async function conversationPreview(u, meta) {
   if (!meta?.lastCt) return meta?.lastPreview || "";

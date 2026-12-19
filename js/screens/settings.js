@@ -13,7 +13,7 @@ import { getA11y, setA11y, applyA11y, canSpeak, speak, stopSpeak, idVoices, voic
 import { a11yControls, bindA11yControls } from "../help.js";
 import { langSwitch, L } from "../lang.js";
 
-const SHARE = [["adherence", "Kepatuhan minum obat"], ["stock", "Stok, jadwal obat, dan kunjungan"], ["lab", "Hasil lab"], ["symptoms", "Keluhan dan efek samping"], ["screenings", "Hasil skrining (TB, SRQ-20, dll.)"], ["conditions", "Diagnosis dan rencana pengobatan"], ["measures", "Tensi, gula darah, dan berat badan"]];
+const SHARE = [["adherence", "Kepatuhan minum obat"], ["stock", "Stok, jadwal obat, dan kunjungan"], ["lab", "Hasil lab"], ["symptoms", "Keluhan dan efek samping"], ["screenings", "Hasil skrining (TB, SRQ-20, dll.)"], ["conditions", "Diagnosis dan rencana pengobatan"], ["measures", "Tensi, gula darah, dan berat badan"], ["records", "Catatan pemeriksaan dari layanan kesehatan"]];
 const sw = (key, label, on) => `<div class="between" style="min-height:48px"><span class="small" style="font-size:14px">${label}</span><button role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="sw" data-k="${key}" style="width:48px;height:28px;border-radius:14px;border:none;padding:3px;display:flex;justify-content:${on ? "flex-end" : "flex-start"};background:${on ? "var(--p)" : "var(--line2)"}"><span style="width:22px;height:22px;border-radius:11px;background:#fff"></span></button></div>`;
 
 async function reauth(pin) { const u = auth.currentUser; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, pin)); }
@@ -34,6 +34,7 @@ export function privasi(ctx) {
       ${SHARE.map(([k, l]) => sw("share:" + k, l, share[k])).join("")}
       ${p.companionId ? `<button class="btn sm gray" data-act="unlink" style="margin-top:8px">Putuskan dari pendamping</button>` : ""}</section>
     <div class="grid2"><a class="btn sm gray" href="#/akses">Siapa melihat dataku</a><button class="btn sm gray" data-act="export">Unduh dataku</button></div>
+    <div class="grid2"><a class="btn sm gray" href="#/akses-layanan">Izin akses layanan kesehatan</a><a class="btn sm gray" href="#/notifikasi">Notifikasi</a></div>
     <section class="card"><b>Data untuk studi dan statistik</b><span class="small muted">Penilaian dan jawaban skrining yang kamu izinkan dikirim tanpa nama dan akun. Temanii juga menghitung jumlah kunjungan dan pemasangan tanpa mencatat siapa, alamat IP, atau halaman yang dibuka.</span><button class="btn sm gray" data-act="study">Tarik data studiku</button></section>
     <section class="card soft"><span class="small" style="color:var(--p-ink)">Tips: pasang aplikasi ini di layar utama lewat menu browser (“Tambahkan ke layar utama”). Namanya akan tampil sebagai “${esc(APP.disguiseName)}”.</span></section>
     <button class="btn ghost" data-act="logout">Keluar dari akun</button>

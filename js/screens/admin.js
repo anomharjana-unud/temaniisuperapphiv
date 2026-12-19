@@ -189,6 +189,7 @@ async function withLen(ctx, base) {
 
 export async function admin(ctx, [tab = "moderasi", ...rest]) {
   ctx.refreshRoute = () => ctx.go(location.hash);
+  if (["pengumuman", "fasyankes", "pendamping", "ulasan"].includes(tab)) return (await import("./adminext.js")).adminExt(ctx, tab, rest);
   if (tab === "mitra") return (await import("./adminpremium.js")).mitraAdmin(ctx, rest[0]);
   if (tab === "tarif") return (await import("./adminpremium.js")).tarifAdmin(ctx);
   if (tab === "keuangan") return (await import("./adminpremium.js")).keuanganAdmin(ctx);

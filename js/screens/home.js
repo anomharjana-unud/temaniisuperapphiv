@@ -93,6 +93,11 @@ export async function beranda(ctx) {
   if (!p.topics?.length) body += `<a class="card link soft" href="#/topik" style="flex-direction:row;align-items:center"><span class="flex1"><b>${L("Baru: jaga kesehatan lainnya juga", "New: look after more of your health")}</b><br><span class="small muted">${L("TB, sifilis, hepatitis B, jantung, gula, paru, dan kanker", "TB, syphilis, hepatitis B, heart, sugar, lungs, and cancer")}</span></span>${icon.next}</a>`;
   const nUnread = unread();
   if (p.companionId && nUnread) body += `<a class="card link soft" href="#/chat" style="flex-direction:row;align-items:center"><span class="flex1"><b>${nUnread} pesan baru dari ${esc(p.companionName || "pendamping")}</b><br><span class="small muted">Terenkripsi end-to-end · ketuk untuk membaca</span></span>${icon.next}</a>`;
+  // v8: catatan pemeriksaan baru dari layanan, kartu pasien, pengumuman
+  try { const { myRecords } = await import("../facility.js"); const fresh = (await myRecords()).filter((x) => !x.accepted && !x.hidden);
+    if (fresh.length) body += `<a class="card link" href="#/rekam/${esc(fresh[0].id)}" style="flex-direction:row;align-items:center;border-color:var(--p)"><span class="fi sm ${CAT.pantau}">${FI.rekam}</span><span class="flex1"><b>${fresh.length} catatan pemeriksaan baru</b><br><span class="small muted">Dari ${esc(fresh[0].facName || "layanan")} · setujui agar resep jadi pengingat</span></span>${icon.next}</a>`; } catch {}
+  body += `<div class="grid2"><a class="card link" href="#/kartu" style="padding:12px;gap:2px"><b>Kartu Pasien</b><span class="tiny muted">QR untuk daftar di layanan</span></a><a class="card link" href="#/pengumuman" style="padding:12px;gap:2px"><b>Pengumuman</b><span class="tiny muted">Info terbaru dari Temanii</span></a></div>`;
+  if (!ctx.isStaff) body += (await import("../pushui.js")).pushCard("Aktifkan notifikasi agar pengingat obat, pesan pendamping, dan antrean tetap masuk saat aplikasi tertutup. Isinya netral.");
   body += carousel(hl) + tiles() + (ctx.isStaff ? "" : rateInvite(p));
 
   return {
@@ -101,7 +106,9 @@ export async function beranda(ctx) {
       actions: `<a class="btn sm ghost" href="#/checkin" style="min-height:44px">Check-in ${ckDone}/3</a><a class="icon-btn" href="#/privasi" aria-label="Privasi dan keamanan">${icon.lock}</a>${quickExitBtn()}`,
       body
     }),
-    mount(r) { onAct(r, { ...doseHandlers(() => ctx.go("#/beranda")), ...rateHandlers(ctx) }); mountCarousel(ctx, r); }
+    async mount(r) { const ph = (await import("../pushui.js")).pushHandlers(); onAct(r, { ...doseHandlers(() => ctx.go("#/beranda")), ...rateHandlers(ctx), ...ph }); mountCarousel(ctx, r);
+      // Penilaian setelah kunjungan/pendampingan (sekali, bisa dilewati).
+      setTimeout(() => { if (r.isConnected && !document.querySelector(".modal-bg,.tour,.install-sheet")) import("../rating.js").then((m) => m.maybeAskRating(ctx)).catch(() => {}); }, 1800); }
   };
 }
 
@@ -150,6 +157,7 @@ export async function kesehatanku(ctx) {
   return {
     html: page({ title: "Kesehatanku", sub: "Semua catatan dan pemantauan kesehatanmu", nav: "kesehatanku", body: `
       ${attention.length ? `<section class="card warn" style="gap:8px"><b style="font-size:13px;letter-spacing:.02em">PERLU PERHATIAN</b>${attention.map(([h, tx, cta]) => `<a class="list-row" href="${h}"><span class="dot" style="background:var(--amber)"></span><span class="flex1 small">${tx}</span><b class="small" style="color:var(--p)">${cta} ›</b></a>`).join("")}</section>` : ""}
+      <a class="ftile wide ${CAT.pantau}" style="--i:0" href="#/rekam"><span class="fi">${FI.rekam}</span><span class="txt"><span class="fl">Catatan pemeriksaan dari layanan</span><span class="fs">Hasil periksa, resep, dan jadwal kontrol. Tunjukkan <b>Kartu Pasien</b> di loket.</span></span></a>
       <a class="ftile wide ${CAT.pantau}" style="--i:0" href="#/riwayat"><span class="fi">${FI.riwayat}</span><span class="txt"><span class="fl">Riwayat & grafik skrining</span><span class="fs">Lihat perkembanganmu dan jadwal skrining berikutnya</span></span></a>
       ${[["jantung", sec("Jantung, gula, paru & kanker", "pantau", [["jantung", "Cek jantung & gula", "#/cek-jantung"], ["masadepan", "Dua masa depan", "#/masa-depan"], ["rencana", "Rencana aksi", "#/rencana"], ["ukur", "Tensi, gula & berat", "#/ukur"], ["paru", "Asma & PPOK", "#/paru"], ["pita", "Deteksi dini kanker", "#/kanker"]])],
         ["tb", sec("TB, sifilis, hepatitis B & IMS", "cegah", [["tb", "Skrining TB", "#/tb", since(tb)], ["ims", "Cek IMS", "#/ims"], ["tes", "Hasil tes sifilis", "#/sifilis"], ["hepb", "Hepatitis B", "#/hepatitis"]])],

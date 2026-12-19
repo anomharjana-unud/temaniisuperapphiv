@@ -83,8 +83,9 @@ export const GROUPS = [
   ["Pencegahan", "cegah", [["prep", "PrEP", "#/prep"], ["pep", "PEP darurat", "#/pep"], ["kondom", "Kondom & pelicin", "#/layanan/kondom"], ["napza", "Napza lebih aman", "#/napza"]]],
   ["Pengobatan", "obat", [["baru", "Baru tahu status", "#/baru-tahu"], ["mulai", "Mulai ARV", "#/mulai-arv"], ["rawat", "Rencana pengobatan", "#/rawat"], ["obat", "Obat & stok", "#/obatku"], ["kepatuhan", "Kepatuhan", "#/kepatuhan"], ["pengingat", "Pengingat & alarm", "#/pengingat"], ["kembali", "Kembali berobat", "#/kembali"], ["pindah", "Mudik & pindah", "#/pindah"], ["hamil", "Kehamilan", "#/hamil"]]],
   ["Pemantauan", "pantau", [["lab", "Hasil lab", "#/catatan"], ["efek", "Keluhan & efek samping", "#/efek"], ["jiwa", "Kesehatan jiwa", "#/srq"], ["kualitas", "Kualitas hidup", "#/kualitas"]]],
-  ["Dukungan", "dukung", [["chat", "Chat pendamping", "#/chat"], ["ai", "Tanya AI", "#/asisten"], ["komunitas", "Komunitas", "#/komunitas"], ["konselor", "Konselor & rohani", "#/dukungan"], ["layanan", "Cari layanan", "#/layanan"]]],
-  ["Lainnya", "lain", [["topik", "Topik kesehatanku", "#/topik"], ["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["nilai", "Nilai Temanii", "#/nilai"], ["privasi", "Privasi & keamanan", "#/privasi"], ["tampilan", "Tampilan & aksesibilitas", "#/tampilan"]]]
+  ["Layanan & catatan pemeriksaan", "pantau", [["kartu", "Kartu Pasien (QR)", "#/kartu"], ["rekam", "Catatan pemeriksaan", "#/rekam"], ["kunjungan", "Kunjungan & antrean", "#/kunjungan"], ["layanan", "Cari layanan", "#/layanan"], ["pengumuman", "Pengumuman", "#/pengumuman"]]],
+  ["Dukungan", "dukung", [["chat", "Chat pendamping", "#/chat"], ["pilihpend", "Pilih pendamping", "#/pilih-pendamping"], ["ai", "Tanya AI", "#/asisten"], ["komunitas", "Komunitas", "#/komunitas"], ["konselor", "Konselor & rohani", "#/dukungan"], ["layanan", "Cari layanan", "#/layanan"]]],
+  ["Lainnya", "lain", [["topik", "Topik kesehatanku", "#/topik"], ["edukasi", "Edukasi", "#/edukasi"], ["poin", "Poin Sehat", "#/poin"], ["pencapaian", "Perjalananmu", "#/pencapaian"], ["checkin", "Check-in harian", "#/checkin"], ["nilai", "Nilai Temanii", "#/nilai"], ["privasi", "Privasi & keamanan", "#/privasi"], ["notif", "Notifikasi", "#/notifikasi"], ["tampilan", "Tampilan & aksesibilitas", "#/tampilan"], ["fasyankes", "Untuk layanan kesehatan", "#/fasyankes-daftar"], ["pilihpend", "Daftar jadi pendamping", "#/pendamping-daftar"]]]
 ];
 
 let n = 0;
@@ -96,3 +97,12 @@ export function ftile(key, label, href, cat, { sub = "", badge = "", act = "" } 
     <span class="fi">${FI[key] || ""}</span><span class="fl">${label}</span>${sub ? `<span class="fs">${sub}</span>` : ""}${badge ? `<span class="fb">${badge}</span>` : ""}</${act ? "button" : "a"}>`;
 }
 export const resetTiles = () => { n = 0; };
+
+// v8: kartu pasien, catatan pemeriksaan, kunjungan, pengumuman, pendamping, layanan kesehatan, notifikasi
+FI.kartu = svg('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>', '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M13.5 13.5h3v3M20.5 16.5v4h-4M6 6h2v2H6zM16 6h2v2h-2zM6 16h2v2H6z"/>');
+FI.rekam = svg('<rect x="5" y="4" width="14" height="17" rx="2.5"/>', '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5V3h6v1.5"/><path d="M12 9v6M9 12h6"/><path d="M8.5 18h7"/>');
+FI.kunjungan = svg('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/>', '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 13v4M10 15h4"/>');
+FI.pengumuman = svg('<path d="M4 10v4l11 5V5z"/>', '<path d="M4 10v4h2l9 5V5L6 10z"/><path d="M6 14l1.5 5h2.5l-1-4.5"/><path d="M18 9.5a3.5 3.5 0 0 1 0 5"/>');
+FI.pilihpend = svg('<circle cx="9" cy="8" r="3.5"/>', '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 11l2 2 4-4"/>');
+FI.fasyankes = svg('<rect x="4" y="6" width="16" height="15" rx="2"/>', '<rect x="4" y="6" width="16" height="15" rx="2"/><path d="M9 6V3.5h6V6"/><path d="M12 10v6M9 13h6"/><path d="M4 21h16"/>');
+FI.notif = FI.pengingat;

@@ -36,6 +36,8 @@ export function sambutan() {
         <a class="btn big" href="#/daftar">Oke, lanjut</a>
         <a class="btn ghost" href="#/masuk">Saya sudah punya akun</a>
         <a class="small" href="#/mitra-daftar" style="text-align:center;font-weight:600;padding:8px">Tenaga kesehatan, klinik, atau komunitas? Daftar sebagai mitra</a>
+        <a class="small" href="#/fasyankes-daftar" style="text-align:center;font-weight:600;padding:4px 8px">Puskesmas, klinik, rumah sakit, atau lab? Daftarkan layanan</a>
+        <a class="small" href="#/pendamping-daftar" style="text-align:center;font-weight:600;padding:4px 8px">Pendamping sebaya atau konselor? Daftar sebagai pendamping</a>
       </section></div>`
   };
 }
@@ -110,7 +112,7 @@ export function daftar(ctx) {
               share: { adherence: st.c2, stock: st.c2, lab: false, symptoms: st.c2, screenings: false },
               communityName: randomCommunityName(), createdAt: Date.now(), lastSeen: Date.now()
             }, cred.user.uid);
-            await ctx.refresh(); ctx.go(localStorage.getItem("t_intent") === "mitra" ? "#/mitra-daftar" : "#/profil");
+            await ctx.refresh(); ctx.go({ mitra: "#/mitra-daftar", layanan: "#/fasyankes-daftar", pendamping: "#/pendamping-daftar", gabung: "#/gabung-layanan" }[localStorage.getItem("t_intent")] || "#/profil");
           } catch (e2) { err.textContent = authErr(e2); }
         };
       };
@@ -152,7 +154,7 @@ export function profil(ctx) {
           if (st.companionCode) {
             const c = await companionByCode(st.companionCode).catch(() => null);
             if (!c) return (err.textContent = "Kode pendamping tidak ditemukan.");
-            Object.assign(data, { companionId: c.uid, companionName: c.name || "Pendamping", companionOrg: c.org || "", companionHours: c.hours || "" });
+            Object.assign(data, { companionId: c.uid, companionName: c.name || "Pendamping", companionOrg: c.org || "", companionHours: c.hours || "", companionSince: Date.now() });
           }
           try { await saveProfile(data); const inv = localStorage.getItem("t_invite"); if (inv) { const { useInvite } = await import("../store.js"); await useInvite(inv).catch(() => {}); localStorage.removeItem("t_invite"); } await ctx.refresh(); ctx.go("#/topik"); } catch (e2) { err.textContent = "Gagal menyimpan. Periksa koneksi."; console.error(e2); }
         };

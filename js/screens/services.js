@@ -4,6 +4,8 @@ import { page, esc, onAct, chips, toast, modal, ico } from "../ui.js";
 import { TAGS as F, distanceKm, fmtKm, hasCoord } from "../directory.js";
 import { code, ymd, addDays, fmtDate } from "../util.js";
 import { APP } from "../config.js";
+import * as FC from "../facility.js";
+import { ratingsOf, summarize, badge, reviewList } from "../rating.js";
 
 // Posisi hanya disimpan di memori selama aplikasi terbuka; tidak pernah dikirim ke server Temanii.
 let POS = null; const GKEY = "t_gps"; // "ya" = pernah mengizinkan, "tidak" = memilih tanpa lokasi
@@ -18,7 +20,14 @@ async function askGps() {
 }
 
 export async function layanan(ctx, [filter]) {
-  const all = await listServices(); let f = F.some(([k]) => k === filter) ? filter : "", q = "", watch = null, gps = "", max = 30; const root = () => document.querySelector("#svc");
+  const dirAll = await listServices();
+  // Layanan yang punya akun Temanii: janji langsung masuk ke antrean layanan itu (bukan ke admin).
+  const facs = await FC.listFacilities().catch(() => []);
+  const byDir = Object.fromEntries(facs.filter((x) => x.dirId).map((x) => [x.dirId, x]));
+  const all = [...dirAll.map((d) => (byDir[d.id] ? { ...d, fac: byDir[d.id], phone: d.phone || byDir[d.id].phone, hours: byDir[d.id].hours || d.hours } : d)),
+    ...facs.filter((x) => !x.dirId || !dirAll.some((d) => d.id === x.dirId)).map((x) => ({ id: "fac_" + x.id, name: x.name, type: FC.FAC_KIND[x.kind] || "", city: x.city, address: x.address, hours: x.hours, phone: x.phone, tags: [], fac: x }))];
+  const sums = {}; await Promise.all(facs.slice(0, 60).map(async (x) => { sums[x.id] = summarize(await ratingsOf(x.id, 100)); }));
+  let f = F.some(([k]) => k === filter) ? filter : "", q = "", watch = null, gps = "", max = 30; const root = () => document.querySelector("#svc");
   const city = (ctx.profile.city || "").toLowerCase();
   const view = () => all.filter((s) => (!f || (s.tags || []).includes(f) || (f === "igd" && /igd|24 jam/i.test(s.hours || ""))) && (!q || `${s.name} ${s.city} ${s.address}`.toLowerCase().includes(q)))
     .map((s) => ({ ...s, km: POS && hasCoord(s) ? distanceKm(POS, s) : null }))
@@ -29,6 +38,7 @@ export async function layanan(ctx, [filter]) {
   const listHtml = () => { const v = view(); return `${gpsBar()}<span class="small muted" aria-live="polite">${v.length} layanan${f ? " · " + esc(F.find((x) => x[0] === f)[1]) : ""}</span>
     ${f === "len" ? `<div class="card warn" style="padding:10px 14px"><span class="small">PrEP suntik (lenacapavir) masih tahap uji coba dan stoknya terbatas. Hubungi layanan dulu sebelum datang.</span></div>` : ""}
     ${v.slice(0, max).map((s) => `<section class="card"><div class="between" style="align-items:flex-start"><b>${esc(s.name)}</b>${s.km != null ? `<span class="badge" style="flex:none">${ico("pin", 14)}&nbsp;${fmtKm(s.km)}</span>` : `<span class="tiny muted" style="flex:none">${esc(s.type || "")}</span>`}</div>
+      ${s.fac ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="badge good">Antrean online</span>${badge(sums[s.fac.id] || { n: 0 })}${sums[s.fac.id]?.n ? `<button class="lnk small" data-act="rev" data-id="${esc(s.fac.id)}">Ulasan</button>` : ""}</div>` : ""}
       <div class="chips">${s.friendly ? `<span class="badge good">Ramah komunitas</span>` : ""}${(s.tags || []).slice(0, 8).map((t) => `<span class="badge gray">${esc(F.find((x) => x[0] === t)?.[1] || t)}</span>`).join("")}</div>
       <span class="small muted">${esc(s.address || "")}${s.city ? ", " + esc(s.city) : ""}${s.hours ? " · " + esc(s.hours) : ""}</span>
       <div class="grid3"><button class="btn sm" data-act="book" data-id="${esc(s.id)}">Buat janji</button>
@@ -54,10 +64,40 @@ export async function layanan(ctx, [filter]) {
     const pref = localStorage.getItem(GKEY);
     if (gpsSupported() && all.some(hasCoord)) { if (pref === "ya") startGps(); else if (!pref) setTimeout(async () => { if (r.isConnected && !document.querySelector(".modal-bg,.tour,.install-sheet") && (await askGps())) startGps(); }, 600); }
     onAct(r, { more: () => { max += 30; draw(); }, gps: async () => { if (await askGps()) startGps(); }, "gps-off": () => { stop(); POS = null; gps = ""; localStorage.setItem(GKEY, "tidak"); draw(); toast("Lokasi dimatikan."); },
+      rev: async (el) => { const l = await ratingsOf(el.dataset.id, 60); await modal(`<div class="stack"><h2>Ulasan</h2>${reviewList(l, { max: 30 })}<button class="btn" data-val="ok">Tutup</button></div>`); },
       book: async (el) => { const s = all.find((x) => x.id === el.dataset.id);
+      if (s.fac && s.fac.bookable !== false) return bookFac(ctx, s);
       const v = await modal(`<form class="stack"><h2>Buat janji di ${esc(s.name)}</h2><div class="field"><label class="lbl">Keperluan</label><select class="in" name="purpose">${F.filter(([k]) => (s.tags || []).includes(k)).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}<option value="lain">Lainnya</option></select></div>
         <div class="field"><label class="lbl">Tanggal</label><input class="in" type="date" name="date" min="${ymd(addDays(new Date(), 1))}" required></div><div class="field"><label class="lbl">Waktu</label><select class="in" name="time"><option>Pagi</option><option>Siang</option><option>Sore</option></select></div><button class="btn" data-val="__form">Buat janji</button></form>`);
       if (!v) return; const c = "TMN-" + code(4); await addBooking({ purpose: v.purpose === "tes" ? "tes" : v.purpose, serviceId: s.id, serviceName: s.name, date: v.date, slotLabel: `${fmtDate(v.date, true)} · ${v.time}`, code: c });
       await modal(`<h2>Janji dibuat</h2><p>Kode rujukan: <b style="letter-spacing:.08em">${c}</b></p><p class="small muted">Tunjukkan kode di loket. Petugas tidak perlu tahu alasanmu.</p><button class="btn" data-val="ok">Oke</button>`); } });
   } };
 }
+
+// Janji ke layanan yang punya akun: nomor antrean + kode/QR kunjungan + pilihan data yang boleh dibuka layanan.
+async function bookFac(ctx, s) {
+  const fac = s.fac, slots = fac.slots?.length ? fac.slots : ["08.00", "09.00", "10.00", "11.00", "13.00"];
+  let sel; try { sel = JSON.parse(localStorage.getItem("t_scopes") || "null") || FC.DEFAULT_SCOPES; } catch { sel = FC.DEFAULT_SCOPES; }
+  let scopes = ["identitas", ...sel.filter((k) => k !== "hiv")];
+  const p = modal(`<form class="stack" id="bf"><h2>Antre di ${esc(fac.name)}</h2>
+    <div class="field"><label class="lbl" for="b_p">Keperluan</label><select class="in" id="b_p" name="purpose">${(s.tags?.length ? F.filter(([k]) => s.tags.includes(k)) : F.slice(0, 6)).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}<option value="kunjungan">Periksa / kontrol</option><option value="lain">Lainnya</option></select></div>
+    <div class="grid2"><div class="field"><label class="lbl" for="b_d">Tanggal</label><input class="in" id="b_d" type="date" name="date" min="${ymd()}" value="${ymd(addDays(new Date(), 1))}" required></div><div class="field"><label class="lbl" for="b_t">Jam</label><select class="in" id="b_t" name="time">${slots.map((t) => `<option>${esc(t)}</option>`).join("")}</select></div></div>
+    <details><summary class="small"><b>Data yang boleh dibuka layanan</b> <span class="muted">(${scopes.length - 1} jenis + identitas)</span></summary>
+      ${FC.SCOPES.map(([k, l, sub, req]) => `<label class="row small" style="gap:8px;padding:6px 0;align-items:flex-start"><input type="checkbox" data-sc="${k}" ${scopes.includes(k) || req ? "checked" : ""} ${req ? "disabled" : ""} style="width:20px;height:20px"><span>${esc(l)}${sub ? `<br><span class="tiny muted">${esc(sub)}</span>` : ""}</span></label>`).join("")}</details>
+    <div class="field"><label class="lbl" for="b_ph">Nomor HP untuk layanan (opsional)</label><input class="in" id="b_ph" type="tel" name="phone" value="${esc(ctx.profile.contactPhone || "")}"></div>
+    <p class="tiny muted" style="margin:0">Petugas pendaftaran hanya melihat identitasmu. Tenaga kesehatan melihat data yang kamu centang saat kamu datang. Izin bisa dicabut kapan saja.</p>
+    <div class="grid2"><button type="button" class="btn gray" data-val="">Batal</button><button type="button" class="btn" data-val="go">Ambil antrean</button></div></form>`);
+  const form = document.querySelector(".modal #bf"); let vals = {};
+  const read = () => { vals = Object.fromEntries(new FormData(form)); scopes = ["identitas", ...[...form.querySelectorAll("[data-sc]:checked:not([disabled])")].map((i) => i.dataset.sc)]; };
+  form.addEventListener("change", read); form.addEventListener("input", read); read();
+  if ((await p) !== "go") return;
+  if (scopes.includes("hiv") && !(await confirmHiv())) scopes = scopes.filter((k) => k !== "hiv");
+  try {
+    const o = await FC.bookFacility(ctx, { fac, service: s.id.startsWith("fac_") ? null : s, date: vals.date, time: vals.time, purpose: vals.purpose, scopes, phone: vals.phone, companionId: ctx.profile.companionId || null });
+    const { qrSvg } = await import("./patient.js");
+    await modal(`<div class="stack" style="align-items:center;text-align:center"><h2>Antrean dibuat</h2>${o.queueNo ? `<span class="small muted">Nomor antrean</span><b style="font-size:44px;color:var(--p-dark)">${o.queueNo}</b>` : ""}
+      <span class="small">${esc(fmtDate(vals.date, true))} · ${esc(vals.time)}</span>${qrSvg(FC.qrText(o.code), Math.min(220, innerWidth - 100))}<b style="font-size:26px;letter-spacing:.12em">${esc(FC.fmtCode(o.code))}</b>
+      <span class="small muted">Tunjukkan QR atau kode ini di loket. Status antrean ada di menu Kunjungan & antrean, dan kamu mendapat notifikasi saat dikonfirmasi.</span><a class="btn" href="#/kunjungan" data-val="ok">Lihat kunjungan</a></div>`);
+  } catch (e) { toast("Antrean belum bisa dibuat: " + (e.code || e.message), 6000); }
+}
+const confirmHiv = () => modal(`<h2>Bagikan data HIV?</h2><p class="small muted">Status HIV, obat ARV/PrEP/PEP, viral load, dan CD4 akan terlihat oleh tenaga kesehatan di layanan ini. Kamu bisa mencabutnya kapan saja.</p><div class="grid2"><button class="btn gray" data-val="no">Jangan</button><button class="btn" data-val="yes">Ya, bagikan</button></div>`).then((v) => v === "yes");

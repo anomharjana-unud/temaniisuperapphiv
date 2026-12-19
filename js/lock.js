@@ -1,6 +1,6 @@
 // Kunci PIN lokal, kunci otomatis, dan keluar cepat (tombol & goyang ponsel).
 import { APP } from "./config.js";
-import { $, esc } from "./ui.js";
+import { $, esc, logoMark } from "./ui.js";
 import { sha256 } from "./util.js";
 
 const K = { hash: "t_pin_hash", salt: "t_pin_salt", shake: "t_shake", lockAfter: "t_lock_after" };
@@ -25,7 +25,7 @@ export function showLock(onForgot) {
   const el = $("#lock"); let entered = "";
   const draw = (err = "") => {
     el.innerHTML = `
-      <div class="logo-mark" aria-hidden="true"></div>
+      ${logoMark()}
       <h1 style="margin:0;font-size:22px">${esc(APP.disguiseName)}</h1>
       <p class="muted">Masukkan PIN untuk membuka</p>
       <div class="pin-dots" role="img" aria-label="${entered.length} dari ${APP.pinLength} angka">${Array.from({ length: APP.pinLength }, (_, i) => `<span class="${i < entered.length ? "on" : ""}"></span>`).join("")}</div>

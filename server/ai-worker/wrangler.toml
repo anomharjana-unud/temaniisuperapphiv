@@ -1,0 +1,40 @@
+# Cloudflare Worker untuk Tanya AI Temanii. Panduan: PANDUAN-AI.md
+name = "temanii-ai"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Penyedia: gemini (gratis, bawaan) | anthropic (Claude) | openai
+PROVIDER = "gemini"
+# Kosongkan untuk bawaan: gemini-flash-latest (Gemini) / claude-haiku-5-5 (Claude). OpenAI WAJIB diisi.
+MODEL = ""
+# Model cadangan bila model utama penuh (429). Hanya dipakai bila sekeluarga dengan PROVIDER (gemini-* untuk Gemini).
+FALLBACK_MODEL = "gemini-flash-lite-latest"
+# ID proyek Firebase Anda (Project settings → General → Project ID)
+FIREBASE_PROJECT_ID = "GANTI-PROJECT-ID"
+# Alamat aplikasi yang boleh memakai Worker ini, pisahkan dengan koma. Contoh: https://nama-akun.github.io
+ALLOWED_ORIGINS = "https://GANTI-NAMA-AKUN.github.io,http://localhost:8000"
+MAX_TOKENS = "1200"
+PER_USER_PER_HOUR = "40"
+
+# --- Layanan Premium (pembayaran Mayar) ---
+# Produksi: https://api.mayar.id/hl/v2   ·   Uji coba (sandbox): https://api.mayar.io/hl/v2
+MAYAR_BASE = "https://api.mayar.id/hl/v2"
+# MAYAR_WEBHOOK_KEY opsional: tanpa webhook, status bayar dicek otomatis tiap 5 menit (lihat [triggers]).
+# Rahasia (jangan ditulis di file ini):
+#   npx wrangler secret put FIREBASE_SA        → isi seluruh JSON akun layanan Firebase
+#   npx wrangler secret put MAYAR_API_KEY      → API key dari dasbor Mayar
+#   npx wrangler secret put MAYAR_WEBHOOK_KEY  → kata acak panjang, juga dipasang di URL webhook Mayar
+
+# --- Pengingat saat aplikasi tertutup (Web Push) --- lihat PANDUAN-PUSH.md
+VAPID_PUBLIC = ""
+VAPID_SUBJECT = "mailto:GANTI-EMAIL-LEMBAGA@contoh.org"
+# Batas push per menit. Paket gratis Workers: biarkan 45. Paket berbayar (Workers Paid): boleh 500.
+PUSH_BATCH = "45"
+# Rahasia: npx wrangler secret put VAPID_PRIVATE   (juga membutuhkan FIREBASE_SA di atas)
+
+# Dua jadwal (gratis, maks. 5 cron per akun Cloudflare):
+#   "*/5 * * * *"  cek status pembayaran Mayar
+#   "* * * * *"    kirim pengingat yang sudah waktunya
+[triggers]
+crons = ["*/5 * * * *", "* * * * *"]

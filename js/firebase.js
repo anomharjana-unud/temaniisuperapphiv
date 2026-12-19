@@ -8,7 +8,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, where, limit,
-  onSnapshot, increment, writeBatch, orderBy, limitToLast, deleteField, getCountFromServer
+  onSnapshot, increment, writeBatch, orderBy, limitToLast, deleteField, getCountFromServer, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./config.js";
 
@@ -27,5 +27,5 @@ export {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
   updatePassword, deleteUser, EmailAuthProvider, reauthenticateWithCredential,
   doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, where, limit,
-  onSnapshot, increment, writeBatch, orderBy, limitToLast, deleteField, getCountFromServer
+  onSnapshot, increment, writeBatch, orderBy, limitToLast, deleteField, getCountFromServer, runTransaction
 };

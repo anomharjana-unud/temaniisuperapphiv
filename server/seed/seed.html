@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Temanii – Impor data awal</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; color: #2B2424; background: #F8F4F3; line-height: 1.5; }
+  h1 { color: #8F2737; font-size: 22px; }
+  textarea, input { width: 100%; box-sizing: border-box; font: 14px ui-monospace, monospace; padding: 10px; border: 1px solid #E6D9D9; border-radius: 10px; background: #fff; }
+  button { background: #B23A48; color: #fff; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 15px; cursor: pointer; margin: 8px 8px 0 0; }
+  button.gray { background: #fff; color: #8F2737; border: 1px solid #E6D9D9; }
+  .card { background: #fff; border: 1px solid #E6D9D9; border-radius: 14px; padding: 16px; margin: 14px 0; }
+  #log { white-space: pre-wrap; font: 13px ui-monospace, monospace; background: #2B2424; color: #F8E1E5; padding: 12px; border-radius: 10px; min-height: 60px; }
+  label { display: block; margin-top: 10px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Temanii – Impor data awal ke Firestore</h1>
+<p>Alat ini memasukkan konten awal (edukasi, kuis, FAQ asisten, ruang komunitas, layanan contoh, hadiah, kuesioner) dari <code>seed-data.json</code>. Jalankan sekali setelah akun admin pertama dibuat. Data yang sudah ada dengan ID yang sama akan ditimpa.</p>
+
+<div class="card">
+  <b>1. Konfigurasi Firebase</b>
+  <label>Tempel objek firebaseConfig (sama dengan di <code>js/config.js</code> aplikasi)
+    <textarea id="cfg" rows="8" placeholder='{ "apiKey": "...", "authDomain": "...", "projectId": "...", "appId": "..." }'></textarea></label>
+</div>
+<div class="card">
+  <b>2. Masuk sebagai admin</b>
+  <label>Nama samaran admin <input id="alias" autocomplete="off"></label>
+  <label>Domain email login (sama dengan APP.authEmailDomain di config.js) <input id="dom" value="temanii.invalid"></label>
+  <label>PIN (6 angka) <input id="pin" type="password" inputmode="numeric" maxlength="6"></label>
+</div>
+<div class="card">
+  <b>3. Data</b>
+  <label>Isi seed-data.json (otomatis dimuat jika file ini dibuka lewat server lokal; jika tidak, tempel isinya)
+    <textarea id="data" rows="6"></textarea></label>
+  <button id="go">Impor sekarang</button><button class="gray" id="dry">Cek saja (tanpa menulis)</button>
+</div>
+<div id="log">Siap.</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = (id) => document.getElementById(id);
+const log = (t) => { $("log").textContent += "\n" + t; };
+fetch("seed-data.json").then((r) => r.ok ? r.text() : "").then((t) => { if (t && !$("data").value) $("data").value = t; }).catch(() => {});
+
+// Harus sama dengan aliasToEmail() di js/util.js aplikasi.
+function aliasToEmail(alias, domain = "temanii.invalid") {
+  const slug = String(alias).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
+  return `${slug}@${domain}`;
+}
+function parseCfg(t) {
+  t = t.trim().replace(/^[^{]*/, "").replace(/;?\s*$/, "");
+  try { return JSON.parse(t); } catch { return Function(`"use strict";return (${t})`)(); }
+}
+
+async function run(write) {
+  $("log").textContent = "Mulai…";
+  try {
+    const cfg = parseCfg($("cfg").value); const data = JSON.parse($("data").value);
+    let total = 0; for (const [c, items] of Object.entries(data)) { log(`${c}: ${Object.keys(items).length} item`); total += Object.keys(items).length; }
+    if (!write) return log(`Total ${total} dokumen. Tidak ada yang ditulis.`);
+    const app = initializeApp(cfg, "seed-" + Date.now());
+    const auth = getAuth(app), db = getFirestore(app);
+    const cred = await signInWithEmailAndPassword(auth, aliasToEmail($("alias").value, $("dom").value.trim()), $("pin").value);
+    const me = await getDoc(doc(db, "users", cred.user.uid));
+    if (me.data()?.role !== "admin") { await signOut(auth); return log("Akun ini belum ber-peran admin. Ubah field role menjadi \"admin\" di Firebase Console terlebih dahulu."); }
+    for (const [c, items] of Object.entries(data)) {
+      const b = writeBatch(db);
+      for (const [id, d] of Object.entries(items)) b.set(doc(db, c, id), d);
+      await b.commit(); log(`✓ ${c} tersimpan`);
+    }
+    await signOut(auth); log("Selesai. Buka panel Admin di aplikasi untuk mengubah atau menambah konten.");
+  } catch (e) { log("Gagal: " + (e.code || e.message || e)); }
+}
+$("go").onclick = () => run(true);
+$("dry").onclick = () => run(false);
+</script>
+</body>
+</html>

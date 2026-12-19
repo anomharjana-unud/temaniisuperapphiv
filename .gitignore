@@ -1,0 +1,7 @@
+node_modules/
+*-debug.log
+server/tests/_seed_e2e.mjs
+.firebaserc
+.wrangler/
+temanii-v8*.zip
+temanii-v8.bundle

@@ -1,0 +1,773 @@
+rules_version = '2';
+// Aturan keamanan Firestore untuk Temanii (versi 8).
+// Prinsip: setiap orang hanya membuka datanya sendiri. Pendamping hanya membuka data
+// dampingan yang menunjuknya DAN mengizinkan jenis data tersebut. Admin mengelola konten,
+// peran, dan moderasi, tetapi TIDAK membuka catatan kesehatan pengguna.
+// v8: petugas layanan kesehatan (fasyankes) hanya membuka data pasien yang menyerahkan kode kunjungan/QR
+// ke layanannya dan selama izin (consent) itu masih aktif; petugas pendaftaran hanya melihat identitas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- fungsi bantu ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function userData(u) { return get(/databases/$(database)/documents/users/$(u)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(me())); }
+    function myRole() { return hasProfile() ? userData(me()).get('role', 'user') : 'none'; }
+    function isAdmin() { return myRole() == 'admin'; }
+    function isStaff() { return myRole() in ['pendamping', 'admin']; }
+    function isCompanionOf(u) { return signedIn() && userData(u).get('companionId', null) == me(); }
+    function shares(u, key) { return userData(u).get('share', {}).get(key, false) == true; }
+    function validCompanion(c) {
+      return c == null || (c is string && exists(/databases/$(database)/documents/users/$(c))
+        && userData(c).get('role', 'user') in ['pendamping', 'admin']);
+    }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function unchanged(f) { return request.resource.data.get(f, null) == resource.data.get(f, null); }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function isMember(rid) { return signedIn() && exists(/databases/$(database)/documents/rooms/$(rid)/members/$(me())); }
+    // Jenis data yang perlu izin berbagi untuk tiap subkoleksi.
+    function shareKey(sub) {
+      return sub == 'doses' || sub == 'checkins' ? 'adherence'
+        : sub == 'meds' || sub == 'visits' ? 'stock'
+        : sub == 'labs' ? 'lab'
+        : sub == 'symptoms' ? 'symptoms'
+        : sub == 'screenings' ? 'screenings'
+        : sub == 'conditions' ? 'conditions'   // diagnosis & rencana pengobatan (v7)
+        : sub == 'measures' ? 'measures'       // tensi, gula darah, berat (v7); rencana aksi (plans) hanya milik pengguna
+        : sub == 'records' ? 'records'         // catatan pemeriksaan dari layanan kesehatan (v8)
+        : '__none__';
+    }
+
+    // ---------- v8: petugas layanan kesehatan ----------
+    function docOf(col, id) { return /databases/$(database)/documents/$(col)/$(id); }
+    function facStaffDoc() { return get(docOf('facStaff', me())).data; }
+    function isFacStaff() { return signedIn() && exists(docOf('facStaff', me())) && facStaffDoc().get('active', true) == true; }
+    function myFacId() { return facStaffDoc().fid; }
+    function facStaffOf(fid) { return isFacStaff() && myFacId() == fid; }
+    function facClinicalOf(fid) { return facStaffOf(fid) && facStaffDoc().role != 'resepsionis'; }
+    function facManagerOf(fid) { return facStaffOf(fid) && facStaffDoc().role == 'pengelola'; }
+    function staffRoles() { return ['pengelola', 'resepsionis', 'dokter', 'perawat', 'bidan', 'apoteker', 'analis', 'konselor', 'nakes']; }
+    // Izin akses pasien untuk satu layanan: aktif dan belum lewat batas waktunya.
+    function consentOk(c) { return c.get('active', false) == true && (c.get('until', 0) == 0 || c.get('until', 0) > request.time.toMillis()); }
+    function consentFor(u, fid) { return get(docOf('consents', u + '_' + fid)).data; }
+    function hasConsent(u, fid) { return exists(docOf('consents', u + '_' + fid)) && consentOk(consentFor(u, fid)); }
+    function facClinicalFor(u) { return isFacStaff() && facStaffDoc().role != 'resepsionis' && hasConsent(u, myFacId()); }
+
+    // ---------- profil pengguna ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin()
+        || (isStaff() && resource.data.companionId == me()));
+      allow create: if signedIn() && me() == uid
+        && request.resource.data.role == 'user'
+        && validCompanion(request.resource.data.get('companionId', null))
+        && str(request.resource.data.get('alias', ''), 40);
+      // Pengguna boleh mengubah profilnya, tetapi tidak perannya.
+      allow update: if signedIn() && (
+        (me() == uid && unchanged('role') && unchanged('roleChangedBy')
+          && validCompanion(request.resource.data.get('companionId', null)))
+        || (isAdmin() && (me() != uid || unchanged('role'))
+          && validCompanion(request.resource.data.get('companionId', null)))
+      );
+      allow delete: if signedIn() && (me() == uid || isAdmin());
+
+      // Catatan kesehatan: hanya pemilik, dan pendamping yang ditunjuk sesuai izin berbagi.
+      match /{sub}/{id} {
+        allow read: if signedIn() && (me() == uid
+          || (isStaff() && isCompanionOf(uid) && shares(uid, shareKey(sub)))
+          // v8: catatan pemeriksaan untuk tenaga kesehatan layanan yang diberi izin. Catatan dari layanan lain
+          // hanya bila pasien mengizinkan "riwayat".
+          || (sub == 'records' && facClinicalFor(uid)
+              && (resource.data.fid == myFacId() || 'riwayat' in consentFor(uid, myFacId()).get('scopes', []))));
+        allow create: if signedIn() && (me() == uid
+          || (sub in ['labs', 'visits'] && isStaff() && isCompanionOf(uid)
+              && request.resource.data.by == me())
+          || (sub == 'records' && facClinicalFor(uid) && request.resource.data.fid == myFacId()
+              && request.resource.data.by == me() && request.resource.data.accepted == null && request.resource.data.size() <= 40));
+        allow update: if signedIn() && (me() == uid
+          // penulis catatan boleh memperbaikinya dalam 24 jam, selama pasien belum menyetujuinya
+          || (sub == 'records' && facClinicalFor(uid) && resource.data.by == me() && resource.data.get('accepted', null) == null
+              && request.time.toMillis() - resource.data.at < 86400000
+              && unchanged('fid') && unchanged('by') && unchanged('at') && unchanged('accepted')));
+        allow delete: if signedIn() && me() == uid;
+      }
+    }
+
+    // Statistik minimal tanpa nama untuk laporan agregat (hanya admin yang membaca).
+    match /stats/{uid} {
+      allow read: if isAdmin();
+      allow create, update: if signedIn() && me() == uid && request.resource.data.size() <= 30;
+      allow delete: if signedIn() && (me() == uid || isAdmin());
+    }
+
+    // ---------- kunci enkripsi end-to-end ----------
+    // Kunci PUBLIK tiap akun (boleh dibaca semua yang masuk). Kunci privat TIDAK PERNAH ada di server;
+    // yang ada hanya cadangan terenkripsi PIN di users/{uid}/private/keybackup (hanya pemilik).
+    match /keys/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && me() == uid && request.resource.data.keys().hasOnly(['current', 'pubs', 'at'])
+        && request.resource.data.pubs is map && request.resource.data.pubs.size() <= 20;
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // ---------- chat pengguna dan pendamping (terenkripsi) ----------
+    // Edit pesan teks oleh pengirimnya dalam 15 menit: hanya sandi (ct/iv) dan waktu edit yang berubah.
+    function editable(d) {
+      return d.sender == me() && d.type == 'text' && request.time.toMillis() - d.at < 900000
+        && str(request.resource.data.ct, 20000)
+        && request.resource.data.diff(d).affectedKeys().hasOnly(['ct', 'iv', 'editedAt']);
+    }
+    function isConvParty(u) { return signedIn() && (me() == u || (isStaff() && isCompanionOf(u))); }
+    // Ringkasan percakapan: penghitung belum dibaca, waktu, tanda prioritas, status mengetik, pratinjau TERENKRIPSI.
+    match /chats/{uid} {
+      allow read: if signedIn() && (me() == uid || (isStaff() && resource.data.companionId == me()));
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['companionId', 'lastAt', 'lastFrom', 'lastCt', 'lastIv', 'lastKu', 'lastKc', 'lastCu', 'lastPreview',
+             'userUnread', 'staffUnread', 'userReadAt', 'staffReadAt', 'userDeliveredAt', 'staffDeliveredAt', 'userTypingAt', 'staffTypingAt', 'priorityAt', 'pins'])
+        && (!('pins' in request.resource.data) || (request.resource.data.pins is list && request.resource.data.pins.size() <= 3))
+        && str(request.resource.data.get('lastCt', ''), 2000)
+        && (me() == uid || (isStaff() && isCompanionOf(uid) && request.resource.data.companionId == me()));
+      allow delete: if signedIn() && me() == uid;
+    }
+    match /chats/{uid}/messages/{mid} {
+      allow read: if isConvParty(uid);
+      allow create: if isConvParty(uid) && request.resource.data.sender == me()
+        && request.resource.data.keys().hasOnly(['from', 'sender', 'at', 'ct', 'iv', 'ku', 'kc', 'cu', 'type', 'media', 'priority'])
+        && str(request.resource.data.ct, 20000) && str(request.resource.data.iv, 32)
+        && request.resource.data.type in ['text', 'img', 'audio', 'doc']
+        && ((me() == uid && request.resource.data.from == 'user') || (me() != uid && request.resource.data.from == 'pendamping'));
+      // reaksi oleh peserta, atau "hapus untuk semua" oleh pengirim
+      allow update: if isConvParty(uid) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        || (resource.data.sender == me() && request.resource.data.type == 'deleted'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['type', 'ct', 'iv', 'media', 'reactions', 'delAt']))
+        || editable(resource.data));
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // ---------- foto terenkripsi (chat & grup) ----------
+    function canSeeMedia(d) {
+      return (d.get('chat', null) is string && isConvParty(d.chat)) || (d.get('room', null) is string && isMember(d.room))
+        || (d.get('order', null) is string && isOrderParty(d.order));
+    }
+    match /media/{id} {
+      allow read: if signedIn() && (resource.data.owner == me() || canSeeMedia(resource.data));
+      allow create: if signedIn() && request.resource.data.owner == me() && canSeeMedia(request.resource.data)
+        && str(request.resource.data.ct, 1000000) && request.resource.data.keys().hasOnly(['owner', 'chat', 'room', 'order', 'ct', 'iv', 'size', 'at']);
+      allow delete: if signedIn() && (resource.data.owner == me() || isAdmin()
+        || (resource.data.get('room', null) is string && isStaff()));
+    }
+
+    // ---------- antrean pendamping: tanda, permintaan, janji, klaim, penukaran ----------
+    function ownCreate() {
+      return signedIn() && request.resource.data.uid == me()
+        && (request.resource.data.get('companionId', null) == null || request.resource.data.companionId is string);
+    }
+    function queueRead() {
+      return signedIn() && (resource.data.uid == me() || isAdmin()
+        || (isStaff() && resource.data.companionId == me()));
+    }
+    function queueHandle() {
+      return signedIn() && (isAdmin() || (isStaff() && resource.data.get('companionId', null) == me()))
+        && unchanged('uid') && unchanged('companionId');
+    }
+
+    match /flags/{id} {
+      allow read: if queueRead();
+      allow create: if ownCreate() && request.resource.data.resolved == false && str(request.resource.data.get('note', ''), 300);
+      allow update: if queueHandle() && onlyChanges(['resolved', 'resolvedBy', 'resolvedAt']);
+      allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+    }
+    match /requests/{id} {
+      allow read: if queueRead();
+      allow create: if ownCreate() && request.resource.data.status == 'baru' && request.resource.data.size() <= 20;
+      allow update: if queueHandle() && onlyChanges(['status', 'handledBy', 'handledAt']);
+      allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+    }
+    // Janji/antrean. Bila ditujukan ke layanan yang punya akun (facilityId), dikelola petugas layanan itu.
+    function bookingStatuses() { return ['baru', 'dikonfirmasi', 'hadir', 'dilayani', 'selesai', 'tidak_hadir', 'batal']; }
+    match /bookings/{id} {
+      allow read: if queueRead() || (signedIn() && resource.data.get('facilityId', null) is string && facStaffOf(resource.data.facilityId));
+      allow create: if (ownCreate() && request.resource.data.status == 'baru' && request.resource.data.size() <= 20
+          && (request.resource.data.get('facilityId', null) == null || exists(docOf('facilities', request.resource.data.facilityId))))
+        // pasien datang langsung: dicatat petugas saat menerima kode/QR pasien (izin dibuat di batch yang sama)
+        || (signedIn() && request.resource.data.get('walkin', false) == true && facStaffOf(request.resource.data.facilityId)
+          && request.resource.data.by == me() && request.resource.data.status == 'hadir' && request.resource.data.size() <= 22
+          && request.resource.data.get('companionId', null) == null
+          && getAfter(docOf('consents', request.resource.data.uid + '_' + request.resource.data.facilityId)).data.active == true);
+      allow update: if (queueHandle() && resource.data.get('facilityId', null) == null && onlyChanges(['status', 'handledBy', 'handledAt']))
+        || (signedIn() && resource.data.get('facilityId', null) is string && facStaffOf(resource.data.facilityId)
+          && onlyChanges(['status', 'handledBy', 'handledAt', 'arrivedAt', 'arriveNo', 'queueNo', 'calledAt', 'staffUid', 'staffName', 'staffNote'])
+          && request.resource.data.status in bookingStatuses())
+        // pasien: batalkan sebelum dilayani, atau tandai sudah memberi penilaian
+        || (signedIn() && resource.data.uid == me() && (
+          (resource.data.status in ['baru', 'dikonfirmasi'] && request.resource.data.status == 'batal' && onlyChanges(['status', 'handledAt']))
+          || onlyChanges(['rated'])));
+      allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+    }
+    match /claims/{id} {
+      allow read: if queueRead();
+      allow create: if (ownCreate() && request.resource.data.status == 'menunggu' && request.resource.data.points == 0)
+        || (signedIn() && isStaff() && request.resource.data.status == 'disetujui'
+            && request.resource.data.reviewer == me()
+            && request.resource.data.points is int && request.resource.data.points <= 200
+            && (isAdmin() || (request.resource.data.companionId == me() && isCompanionOf(request.resource.data.uid))));
+      allow update: if queueHandle() && onlyChanges(['status', 'points', 'reviewer', 'reviewerName', 'reviewedAt'])
+        && request.resource.data.status in ['disetujui', 'ditolak']
+        && request.resource.data.points is int && request.resource.data.points <= 200;
+      allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+    }
+    match /redemptions/{id} {
+      allow read: if queueRead();
+      allow create: if ownCreate() && request.resource.data.status == 'menunggu' && request.resource.data.cost is int;
+      allow update: if signedIn() && isAdmin() && onlyChanges(['status', 'reviewer', 'reviewedAt']);
+      allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+    }
+
+    // ---------- komunitas: grup obrolan terenkripsi ----------
+    // Nomor versi kunci grup; dibuat sekali oleh anggota pertama.
+    match /roomState/{rid} {
+      allow read: if signedIn();
+      allow create: if isMember(rid) && request.resource.data.by == me() && request.resource.data.v == 1;
+    }
+    match /rooms/{rid}/members/{uid} {
+      allow get: if signedIn() && (me() == uid || isMember(rid));
+      allow list: if isMember(rid);
+      allow create: if signedIn() && me() == uid && str(request.resource.data.name, 40)
+        && request.resource.data.keys().hasOnly(['name', 'staff', 'joinedAt', 'readAt', 'typingAt', 'kid'])
+        && (request.resource.data.get('staff', false) == false || isStaff());
+      allow update: if signedIn() && me() == uid && str(request.resource.data.name, 40)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'readAt', 'typingAt', 'kid', 'staff', 'joinedAt'])
+        && (request.resource.data.get('staff', false) == false || isStaff());
+      allow delete: if signedIn() && (me() == uid || isStaff());
+    }
+    // Kunci grup yang DIBUNGKUS untuk tiap anggota (hanya bisa dibuka penerimanya).
+    match /rooms/{rid}/keys/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create: if isMember(rid) && request.resource.data.by == me()
+        && exists(/databases/$(database)/documents/rooms/$(rid)/members/$(uid));
+      allow update: if isMember(rid) && request.resource.data.by == me()
+        && (me() == uid || resource.data.forKid != request.resource.data.forKid);
+      allow delete: if signedIn() && me() == uid;
+    }
+    // Permintaan kunci dari anggota baru; dilayani otomatis oleh anggota yang memegang kunci.
+    match /rooms/{rid}/requests/{uid} {
+      allow read: if isMember(rid);
+      allow create, update: if isMember(rid) && me() == uid;
+      allow delete: if isMember(rid);
+    }
+    match /rooms/{rid}/messages/{mid} {
+      allow read: if isMember(rid);
+      allow create: if isMember(rid) && request.resource.data.sender == me()
+        && request.resource.data.keys().hasOnly(['sender', 'name', 'staff', 'at', 'ct', 'iv', 'v', 'type', 'media'])
+        && str(request.resource.data.name, 40) && str(request.resource.data.ct, 20000)
+        && request.resource.data.type in ['text', 'img', 'audio', 'doc']
+        && (request.resource.data.get('staff', false) == false || isStaff());
+      allow update: if isMember(rid) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        || (resource.data.sender == me() && request.resource.data.type == 'deleted' && request.resource.data.delBy == 'self'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['type', 'delBy', 'ct', 'iv', 'media', 'reactions', 'delAt']))
+        || (isStaff() && request.resource.data.type == 'deleted' && request.resource.data.delBy == 'mod'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['type', 'delBy', 'ct', 'iv', 'media', 'reactions', 'delAt', 'modBy']))
+        || editable(resource.data));
+    }
+    // Pesan tersemat grup (maks 3), diatur moderator.
+    match /rooms/{rid}/state/{sdoc} {
+      allow read: if isMember(rid);
+      allow write: if isMember(rid) && isStaff() && sdoc == 'pins'
+        && request.resource.data.ids is list && request.resource.data.ids.size() <= 3;
+    }
+    match /reports/{id} {
+      allow read, update: if isAdmin();
+      allow create: if signedIn() && request.resource.data.reporter == me() && request.resource.data.status == 'baru'
+        && request.resource.data.roomId is string && request.resource.data.msgId is string && str(request.resource.data.get('senderName', ''), 40);
+    }
+
+    // ---------- undangan tes ----------
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.owner == me();
+      allow create: if signedIn() && request.resource.data.owner == me() && code.size() <= 12;
+      allow update, delete: if signedIn() && resource.data.owner == me();
+      match /uses/{uid} {
+        allow read: if signedIn() && (me() == uid || isStaff()
+          || get(/databases/$(database)/documents/invites/$(code)).data.owner == me());
+        allow create: if signedIn() && me() == uid && request.resource.data.tested == false;
+        allow update: if signedIn() && isStaff() && onlyChanges(['tested', 'testedBy', 'testedAt']);
+      }
+    }
+
+    // ---------- kode pendamping ----------
+    match /companionCodes/{code} {
+      allow get: if signedIn();
+      allow list: if signedIn() && (isAdmin() || resource.data.uid == me());
+      allow create: if signedIn() && isStaff() && request.resource.data.uid == me() && code.size() <= 12;
+      allow update: if signedIn() && resource.data.uid == me() && unchanged('uid');
+      allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+    }
+
+    // ---------- jejak akses ----------
+    match /accessLogs/{id} {
+      allow read: if signedIn() && (resource.data.subjectUid == me() || isAdmin());
+      allow create: if signedIn() && isStaff() && request.resource.data.viewer == me();
+    }
+
+    // =====================================================================
+    // VERSI 6: rating, masukan, penilaian, instrumen skrining, statistik, pengingat push
+    // =====================================================================
+    // Kepemilikan data tanpa identitas. Dokumen datanya tidak memuat uid; owners/{id} hanya bisa dibaca pemiliknya
+    // (admin pun tidak bisa lewat aplikasi), supaya ia dapat menarik datanya kapan saja.
+    function path3(col, id) { return /databases/$(database)/documents/$(col)/$(id); }
+    function ownsNew(col, id) { return signedIn() && !exists(path3(col, id)) && getAfter(path3('owners', id)).data.uid == me() && getAfter(path3('owners', id)).data.col == col; }
+    function owns(col, id) { return signedIn() && exists(path3('owners', id)) && get(path3('owners', id)).data.uid == me() && get(path3('owners', id)).data.col == col; }
+    match /owners/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == me();
+      allow create: if hasProfile() && request.resource.data.uid == me() && request.resource.data.keys().hasOnly(['uid', 'col', 'at'])
+        && request.resource.data.col in ['feedback', 'evaluations', 'responses'] && !exists(path3(request.resource.data.col, id));
+    }
+    // Rating bintang: satu per akun, hanya terbaca pemilik dan admin. Rata-ratanya tampil lewat settings/appstats.
+    match /appRatings/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create, update: if hasProfile() && me() == uid && request.resource.data.keys().hasOnly(['stars', 'at', 'first'])
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5;
+      allow delete: if signedIn() && me() == uid;
+    }
+    // Saran & masukan: langsung tampil untuk pengguna yang masuk. Nama harus nama samaran akun sendiri, atau kosong bila anonim.
+    match /feedback/{id} {
+      allow read: if signedIn() && (resource.data.hidden == false || isAdmin());
+      allow create: if hasProfile() && ownsNew('feedback', id)
+        && request.resource.data.keys().hasOnly(['kind', 'text', 'name', 'anon', 'at', 'hidden', 'flags'])
+        && request.resource.data.kind in ['saran', 'masalah', 'pujian'] && str(request.resource.data.text, 1000) && request.resource.data.text.size() >= 3
+        && request.resource.data.hidden == false && request.resource.data.flags == 0 && request.resource.data.at is number
+        && ((request.resource.data.anon == true && request.resource.data.name == '')
+          || (request.resource.data.anon == false && request.resource.data.name == userData(me()).get('displayName', '')));
+      allow update: if (signedIn() && resource.data.hidden == false && onlyChanges(['flags']) && request.resource.data.flags == resource.data.flags + 1)
+        || (isAdmin() && onlyChanges(['hidden', 'reply', 'replyAt', 'flags']) && str(request.resource.data.get('reply', ''), 1000));
+      allow delete: if isAdmin() || owns('feedback', id);
+    }
+    // Penilaian aplikasi (kuesioner) dan jawaban instrumen untuk studi: tanpa uid, hanya admin yang membaca.
+    function studyDoc(col, id) {
+      return hasProfile() && ownsNew(col, id) && request.resource.data.consent == true && request.resource.data.answers is map
+        && request.resource.data.answers.size() <= 300 && str(request.resource.data.iid, 60) && str(request.resource.data.rid, 20)
+        && request.resource.data.keys().hasOnly(['iid', 'iver', 'answers', 'score', 'max', 'band', 'subs', 'rid', 'demo', 'at', 'consent'])
+        && request.resource.data.demo.keys().hasOnly(['umur', 'gender', 'lama']);
+    }
+    match /evaluations/{id} {
+      allow read: if isAdmin();
+      allow create: if studyDoc('evaluations', id);
+      allow delete: if isAdmin() || owns('evaluations', id);
+    }
+    match /responses/{id} {
+      allow read: if isAdmin();
+      allow create: if studyDoc('responses', id);
+      allow delete: if isAdmin() || owns('responses', id);
+    }
+    // Instrumen skrining buatan admin, beserta salinan tiap versinya untuk membaca data lama.
+    match /instruments/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+      match /versions/{v} { allow read, write: if isAdmin(); }
+    }
+    // Penghitung tanpa identitas: tiap permintaan hanya bisa menambah 1 per kolom.
+    function oneStep(k) { return (request.resource.data.get(k, 0) - resource.data.get(k, 0)) in [0, 1]; }
+    function firstStep(k) { return request.resource.data.get(k, 0) in [0, 1]; }
+    match /instrumentStats/{id} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['done', 'shared', 'flag']) && firstStep('done') && firstStep('shared') && firstStep('flag');
+      allow update: if signedIn() && request.resource.data.keys().hasOnly(['done', 'shared', 'flag']) && oneStep('done') && oneStep('shared') && oneStep('flag');
+      allow delete: if isAdmin();
+    }
+    // Statistik pemakaian: dokumen per hari (2026-12-16) dan per bulan (2026-12). Kunjungan juga dihitung sebelum masuk.
+    function usageKeys() { return request.resource.data.keys().hasOnly(['visits', 'v_pwa', 'v_web', 'v_guest', 'devices', 'new_dev', 'installs', 'i_android', 'i_ios', 'i_desktop', 'active', 'active_staff']); }
+    match /usage/{day} {
+      allow read: if isAdmin();
+      allow create: if day.matches('^20[0-9]{2}-[0-9]{2}(-[0-9]{2})?$') && usageKeys()
+        && firstStep('visits') && firstStep('v_pwa') && firstStep('v_web') && firstStep('v_guest') && firstStep('devices') && firstStep('new_dev')
+        && firstStep('installs') && firstStep('i_android') && firstStep('i_ios') && firstStep('i_desktop')
+        && firstStep('active') && firstStep('active_staff') && (signedIn() || (!('active' in request.resource.data) && !('active_staff' in request.resource.data)));
+      allow update: if usageKeys()
+        && oneStep('visits') && oneStep('v_pwa') && oneStep('v_web') && oneStep('v_guest') && oneStep('devices') && oneStep('new_dev')
+        && oneStep('installs') && oneStep('i_android') && oneStep('i_ios') && oneStep('i_desktop') && oneStep('active') && oneStep('active_staff')
+        && (signedIn() || (unchanged('active') && unchanged('active_staff')));
+    }
+    // Direktori layanan siap baca (diterbitkan otomatis dari koleksi services oleh panel admin).
+    match /servicePacks/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    // Langganan pengingat push per perangkat. Alamatnya dibatasi ke penyedia push resmi.
+    match /pushSubs/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == me();
+      allow create, update: if hasProfile() && request.resource.data.uid == me() && (resource == null || resource.data.uid == me())
+        && request.resource.data.keys().hasOnly(['uid', 'endpoint', 'mins', 'off', 'next', 'once', 'at', 'upd', 'role', 'roles', 'city', 'topics', 'lang',
+             'annSeen', 'inbox', 'remAt', 'remAck', 'mute'])
+        // kotak masuk & tanda pengingat diisi Worker; perangkat hanya boleh mengosongkannya / mempertahankannya
+        && (!('inbox' in request.resource.data) || request.resource.data.inbox == [] || (resource != null && request.resource.data.inbox == resource.data.get('inbox', [])))
+        && (!('roles' in request.resource.data) || (request.resource.data.roles is list && request.resource.data.roles.size() <= 6))
+        && (!('topics' in request.resource.data) || (request.resource.data.topics is list && request.resource.data.topics.size() <= 12))
+        && (!('mute' in request.resource.data) || (request.resource.data.mute is list && request.resource.data.mute.size() <= 12))
+        && str(request.resource.data.endpoint, 1200)
+        && request.resource.data.endpoint.matches('^https://(fcm[.]googleapis[.]com|([a-z0-9-]+[.])*push[.]services[.]mozilla[.]com|([a-z0-9-]+[.])*push[.]apple[.]com|([a-z0-9-]+[.])*notify[.]windows[.]com)/.*')
+        && request.resource.data.mins is list && request.resource.data.mins.size() <= 24 && request.resource.data.once is list && request.resource.data.once.size() <= 40
+        && request.resource.data.next is number && request.resource.data.off is number;
+    }
+
+    // ---------- konten yang dikelola admin ----------
+    // Materi edukasi, sorotan beranda, dan gambarnya terbuka untuk publik: tautan yang dibagikan bisa dibaca tanpa masuk.
+    // Koleksi ini TIDAK boleh berisi data pengguna.
+    match /{col}/{id} {
+      allow read: if col in ['content', 'highlights', 'pubmedia']
+        || (signedIn() && col in ['quiz', 'faq', 'rooms', 'services', 'rewards', 'qol']);
+      allow write: if isAdmin() && col in ['content', 'highlights', 'quiz', 'faq', 'rooms', 'services', 'rewards', 'qol'];
+    }
+    // Gambar publik (satu data URL JPEG/PNG/WebP per dokumen) dan potongan rekaman suara materi.
+    // Gambar publik: admin (konten) atau mitra yang sudah disetujui (foto profil), atas namanya sendiri.
+    function approvedPartner() { return signedIn() && exists(/databases/$(database)/documents/partners/$(me()))
+      && get(/databases/$(database)/documents/partners/$(me())).data.status == 'approved'; }
+    match /pubmedia/{id} {
+      allow create, update: if (isAdmin() || (approvedPartner() && request.resource.data.by == me()))
+        && request.resource.data.keys().hasOnly(['data', 'w', 'h', 'by', 'at'])
+        && request.resource.data.data is string && request.resource.data.data.size() < 900000
+        && (request.resource.data.data.matches('^data:image/(jpeg|png|webp);base64,.*')
+          // potongan rekaman suara materi: hanya admin
+          || (isAdmin() && request.resource.data.data.matches('^data:audio/(mpeg|mp4|aac|ogg|webm|wav|x-m4a);base64,.*')));
+      allow delete: if isAdmin();
+    }
+    // Penghitung dibaca/dibagikan: siapa pun (juga pembaca tautan publik) hanya bisa menambah 1.
+    match /contentStats/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['reads', 'shares'])
+        && request.resource.data.get('reads', 0) in [0, 1] && request.resource.data.get('shares', 0) in [0, 1];
+      allow update: if request.resource.data.keys().hasOnly(['reads', 'shares'])
+        && ((request.resource.data.get('reads', 0) - resource.data.get('reads', 0) == 1 && request.resource.data.get('shares', 0) == resource.data.get('shares', 0))
+          || (request.resource.data.get('shares', 0) - resource.data.get('shares', 0) == 1 && request.resource.data.get('reads', 0) == resource.data.get('reads', 0)));
+      allow delete: if isAdmin();
+    }
+  
+    // =====================================================================
+    // LAYANAN PREMIUM (telekonsultasi berbayar)
+    // Pembayaran (status "paid", pay, fee, net) dan penarikan dana hanya ditulis oleh Worker
+    // dengan akun layanan (melewati aturan ini), setelah memeriksa status pembayaran langsung ke Mayar.
+    // =====================================================================
+    function setting() { return get(/databases/$(database)/documents/settings/premium).data; }
+    function prov(pid) { return get(/databases/$(database)/documents/providers/$(pid)).data; }
+    function svc(pid, sid) { return get(/databases/$(database)/documents/providers/$(pid)/services/$(sid)).data; }
+    function order(oid) { return get(/databases/$(database)/documents/orders/$(oid)).data; }
+    function isOrderParty(oid) { return signedIn() && (order(oid).userId == me() || order(oid).providerId == me()); }
+    // Nakes bisa dipesan: aktif (disetujui admin), online dalam 4 menit terakhir, layanan disetujui dengan tarif yang sama.
+    function bookable(d) {
+      return prov(d.providerId).get('active', false) == true
+        && prov(d.providerId).get('online', false) == true
+        && prov(d.providerId).get('lastSeen', 0) > request.time.toMillis() - 240000
+        && svc(d.providerId, d.serviceId).status == 'approved'
+        && svc(d.providerId, d.serviceId).price == d.price
+        && d.providerId != me();
+    }
+
+    match /settings/{sid} {
+      allow read: if sid in ['premium', 'admins'] || (signedIn() && sid in ['appstats', 'len']) || isAdmin();
+      allow write: if isAdmin();
+    }
+    // Katalog layanan & tarif standar: diatur admin, terbuka untuk dibaca.
+    match /catalog/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // Pendaftaran mitra (data pribadi, legal, rekening): hanya pemilik dan admin.
+    match /partners/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create: if signedIn() && me() == uid && request.resource.data.status in ['draft', 'review']
+        && request.resource.data.type in ['praktik', 'institusi'];
+      // Pemilik boleh mengubah datanya selama belum disetujui, atau rekening/profil setelah disetujui; status hanya draft/review.
+      allow update: if signedIn() && (
+        (me() == uid && unchanged('reviewedBy') && unchanged('note')
+          && (request.resource.data.status in ['draft', 'review'] && resource.data.status in ['draft', 'review', 'rejected']
+              || (resource.data.status == 'approved' && unchanged('status') && unchanged('type') && unchanged('kind') && unchanged('legal'))))
+        || isAdmin());
+      allow delete: if signedIn() && ((me() == uid && resource.data.status != 'approved') || isAdmin());
+    }
+    // Dokumen verifikasi terenkripsi: kunci dibungkus untuk pemilik & admin. Isi tidak terbaca server.
+    match /partnerDocs/{id} {
+      allow read: if signedIn() && (resource.data.owner == me() || isAdmin());
+      allow create: if signedIn() && request.resource.data.owner == me()
+        && request.resource.data.keys().hasOnly(['owner', 'kind', 'name', 'mime', 'size', 'ct', 'iv', 'wrap', 'at'])
+        && str(request.resource.data.ct, 1000000);
+      allow delete: if signedIn() && (resource.data.owner == me() || isAdmin());
+    }
+    // Profil publik nakes/institusi: dibuat & diverifikasi admin; pemilik hanya mengubah profil, foto, status online.
+    match /providers/{uid} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && me() == uid && resource.data.get('active', false) == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bio', 'photo', 'langs', 'schedule', 'online', 'lastSeen', 'years', 'city']));
+    }
+    // Layanan mitra: usulan dari mitra (status proposed), disetujui admin beserta tarifnya.
+    match /providers/{uid}/services/{sid} {
+      allow read: if true;
+      allow create: if isAdmin() || (signedIn() && me() == uid && request.resource.data.status == 'proposed' && !('price' in request.resource.data)
+        && get(/databases/$(database)/documents/partners/$(uid)).data.status == 'approved');
+      allow update: if isAdmin() || (signedIn() && me() == uid && request.resource.data.status == 'proposed'
+        && unchanged('price') && unchanged('catalogId'));
+      allow delete: if isAdmin() || (signedIn() && me() == uid);
+    }
+    // Pesanan
+    match /orders/{oid} {
+      allow read: if signedIn() && (resource.data.userId == me() || resource.data.providerId == me() || isAdmin());
+      allow create: if signedIn() && request.resource.data.userId == me() && request.resource.data.status == 'requested'
+        && request.resource.data.keys().hasOnly(['userId', 'alias', 'providerId', 'serviceId', 'catalogId', 'svcName', 'mode', 'price', 'duration',
+             'status', 'tried', 'deadline', 'createdAt', 'schedule', 'auto'])
+        && request.resource.data.tried is list && request.resource.data.tried.size() <= 20
+        && bookable(request.resource.data);
+      allow update: if signedIn() && (
+        // pasien: alihkan ke nakes lain (masih menunggu / ditolak), batalkan sebelum bayar, selesaikan, tandai sudah dinilai
+        (resource.data.userId == me() && (
+          (resource.data.status in ['requested', 'declined', 'expired'] && request.resource.data.status == 'requested'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['providerId', 'serviceId', 'price', 'svcName', 'tried', 'deadline', 'status', 'duration'])
+            && bookable(request.resource.data))
+          || (resource.data.status in ['requested', 'declined', 'expired'] && request.resource.data.status in ['expired', 'no_provider']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt']))
+          || (resource.data.status in ['requested', 'accepted', 'declined', 'expired', 'no_provider'] && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'reason']))
+          || (resource.data.status == 'paid' && request.resource.data.status == 'completed'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt', 'completedBy']))
+          || (resource.data.status == 'completed' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rated']))))
+        // nakes: terima/tolak pesanan yang ditujukan kepadanya; selesaikan setelah dibayar
+        || (resource.data.providerId == me() && (
+          (resource.data.status == 'requested' && request.resource.data.status in ['accepted', 'declined']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt', 'declinedAt', 'visitAt', 'provNote']))
+          || (resource.data.status == 'paid' && request.resource.data.status == 'completed'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt', 'completedBy']))))
+        // admin: pembatalan/pengembalian dana
+        || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'refundAt', 'refundRef', 'adminNote', 'endedAt'])
+          && request.resource.data.status in ['refunded', 'cancelled', 'completed']));
+      allow delete: if false;
+    }
+    // Chat konsultasi terenkripsi (dibuka setelah dibayar)
+    function chatOpen(oid) { return order(oid).status in ['paid', 'completed']; }
+    match /orders/{oid}/chat/{cdoc} {
+      allow read: if isOrderParty(oid);
+      allow write: if isOrderParty(oid) && chatOpen(oid)
+        && request.resource.data.keys().hasOnly(['lastAt', 'lastFrom', 'lastCt', 'lastIv', 'lastKu', 'lastKc', 'lastCu',
+             'userUnread', 'staffUnread', 'userReadAt', 'staffReadAt', 'userDeliveredAt', 'staffDeliveredAt', 'userTypingAt', 'staffTypingAt', 'pins', 'priorityAt']);
+    }
+    match /orders/{oid}/messages/{mid} {
+      allow read: if isOrderParty(oid);
+      allow create: if isOrderParty(oid) && order(oid).status == 'paid' && request.resource.data.sender == me()
+        && request.resource.data.keys().hasOnly(['from', 'sender', 'at', 'ct', 'iv', 'ku', 'kc', 'cu', 'type', 'media'])
+        && str(request.resource.data.ct, 20000) && request.resource.data.type in ['text', 'img', 'audio', 'doc']
+        && ((order(oid).userId == me() && request.resource.data.from == 'user') || (order(oid).providerId == me() && request.resource.data.from == 'pendamping'));
+      allow update: if isOrderParty(oid) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        || (resource.data.sender == me() && request.resource.data.type == 'deleted'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['type', 'ct', 'iv', 'media', 'reactions', 'delAt']))
+        || editable(resource.data));
+    }
+    // Ulasan: satu per pesanan selesai, oleh pasiennya. Terbuka untuk dibaca (nama samaran saja).
+    match /reviews/{oid} {
+      allow read: if true;
+      allow create: if signedIn() && order(oid).userId == me() && order(oid).status == 'completed'
+        && request.resource.data.providerId == order(oid).providerId
+        && request.resource.data.keys().hasOnly(['providerId', 'stars', 'text', 'alias', 'svcName', 'at', 'tags'])
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && str(request.resource.data.get('text', ''), 500)
+        && (!('tags' in request.resource.data) || (request.resource.data.tags is list && request.resource.data.tags.size() <= 8));
+      // v8: mitra membalas ulasannya; admin menyembunyikan ulasan yang melanggar
+      allow update: if (signedIn() && resource.data.providerId == me() && onlyChanges(['reply', 'replyAt']) && str(request.resource.data.reply, 500))
+        || (isAdmin() && onlyChanges(['hidden', 'hiddenBy']));
+      allow delete: if isAdmin();
+    }
+    // Penarikan dana: dibuat Worker setelah memeriksa saldo; admin menandai sudah ditransfer/ditolak.
+    match /payouts/{id} {
+      allow read: if signedIn() && (resource.data.providerId == me() || isAdmin());
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'transferredAt', 'ref', 'adminNote', 'by'])
+        && request.resource.data.status in ['transferred', 'rejected'];
+    }
+
+    // =====================================================================
+    // VERSI 8: layanan kesehatan (fasyankes), kode kunjungan/QR, izin akses, penilaian,
+    // pendamping yang bisa dipilih, dan pengumuman push.
+    // =====================================================================
+    // Pendaftaran layanan (data legal & kontak penanggung jawab): hanya pemilik dan admin.
+    match /facilityApps/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create: if signedIn() && me() == uid && request.resource.data.status in ['draft', 'review'];
+      allow update: if signedIn() && (
+        (me() == uid && unchanged('reviewedBy') && unchanged('note') && unchanged('fid')
+          && request.resource.data.status in ['draft', 'review'] && resource.data.status in ['draft', 'review', 'rejected'])
+        || isAdmin());
+      allow delete: if signedIn() && ((me() == uid && resource.data.status != 'approved') || isAdmin());
+    }
+    // Profil publik layanan: dibuat admin saat menyetujui; pengelola mengubah info operasional.
+    match /facilities/{fid} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (facManagerOf(fid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone', 'hours', 'desc', 'address', 'services', 'open', 'photo', 'bookable', 'slots', 'wa', 'updAt']));
+      // Penghitung nomor antrean harian: hanya bisa naik 1.
+      match /days/{day} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1;
+        allow update: if signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1;
+      }
+    }
+    // Petugas layanan. Pengelola pertama dibuat admin; petugas lain bergabung dengan kode undangan pengelola.
+    match /facStaff/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin() || facStaffOf(resource.data.fid));
+      allow create: if signedIn() && request.resource.data.role in staffRoles()
+        && request.resource.data.keys().hasOnly(['fid', 'role', 'name', 'active', 'at', 'by', 'invite'])
+        && str(request.resource.data.get('name', ''), 60)
+        && (isAdmin()
+          || (me() == uid && request.resource.data.invite is string
+            && get(docOf('facInvites', request.resource.data.invite)).data.fid == request.resource.data.fid
+            && get(docOf('facInvites', request.resource.data.invite)).data.role == request.resource.data.role
+            && get(docOf('facInvites', request.resource.data.invite)).data.get('usedBy', null) == null
+            && get(docOf('facInvites', request.resource.data.invite)).data.expires > request.time.toMillis()
+            && getAfter(docOf('facInvites', request.resource.data.invite)).data.usedBy == me()));
+      allow update: if signedIn() && unchanged('fid') && (isAdmin()
+        || (facManagerOf(resource.data.fid) && onlyChanges(['role', 'active', 'name', 'updAt']) && request.resource.data.role in staffRoles())
+        || (me() == uid && onlyChanges(['name', 'updAt'])));
+      allow delete: if signedIn() && (me() == uid || isAdmin() || facManagerOf(resource.data.fid));
+    }
+    match /facInvites/{code} {
+      allow get: if signedIn();
+      allow list: if signedIn() && facManagerOf(resource.data.fid);
+      allow create: if signedIn() && facManagerOf(request.resource.data.fid) && request.resource.data.by == me()
+        && request.resource.data.role in staffRoles() && code.size() <= 12 && request.resource.data.get('usedBy', null) == null
+        && request.resource.data.expires <= request.time.toMillis() + 30 * 86400000;
+      allow update: if signedIn() && resource.data.get('usedBy', null) == null && resource.data.expires > request.time.toMillis()
+        && onlyChanges(['usedBy', 'usedAt']) && request.resource.data.usedBy == me()
+        && getAfter(docOf('facStaff', me())).data.invite == code;
+      allow delete: if signedIn() && (isAdmin() || facManagerOf(resource.data.fid));
+    }
+    // Kode kunjungan / QR kartu pasien. Berisi identitas pendaftaran dan izin yang dipilih pasien.
+    // Petugas layanan hanya bisa membaca kode yang masih berlaku (dengan mengetahui kodenya) dan, bila kode
+    // dibuat untuk janji di layanan tertentu, hanya petugas layanan itu.
+    // Setelah dipakai satu layanan, kode hanya terbuka bagi layanan itu.
+    function codeForMe(v) { return isFacStaff() && v.expires > request.time.toMillis() && (v.get('fid', null) == null || v.fid == myFacId())
+      && (v.get('usedFid', null) == null || v.usedFid == myFacId()); }
+    match /visitCodes/{code} {
+      allow get: if signedIn() && (resource.data.uid == me() || codeForMe(resource.data));
+      allow list: if signedIn() && resource.data.uid == me();
+      allow create: if signedIn() && request.resource.data.uid == me() && code.size() >= 6 && code.size() <= 12
+        && request.resource.data.keys().hasOnly(['uid', 'fid', 'bookingId', 'scopes', 'profile', 'at', 'expires', 'usedBy', 'usedFid', 'usedAt'])
+        && request.resource.data.scopes is list && request.resource.data.scopes.size() <= 12 && 'identitas' in request.resource.data.scopes
+        && request.resource.data.profile is map && request.resource.data.profile.size() <= 12
+        && request.resource.data.usedBy == null && request.resource.data.expires <= request.time.toMillis() + 60 * 86400000;
+      allow update: if signedIn() && (
+        (resource.data.uid == me() && unchanged('uid'))
+        || (codeForMe(resource.data) && onlyChanges(['usedBy', 'usedFid', 'usedAt'])
+          && request.resource.data.usedBy == me() && request.resource.data.usedFid == myFacId()
+          && (resource.data.get('usedFid', null) == null || resource.data.usedFid == myFacId())));
+      allow delete: if signedIn() && resource.data.uid == me();
+      // Ringkasan kesehatan sesuai izin, disusun di HP pasien. Dibaca tenaga kesehatan (bukan petugas pendaftaran).
+      match /clinical/{d} {
+        allow read: if signedIn() && (get(docOf('visitCodes', code)).data.uid == me()
+          || (codeForMe(get(docOf('visitCodes', code)).data) && facStaffDoc().role != 'resepsionis'));
+        allow write: if signedIn() && get(docOf('visitCodes', code)).data.uid == me();
+      }
+    }
+    // Izin akses pasien untuk satu layanan (id: uid_fid). Dibuat petugas saat menerima kode yang masih berlaku,
+    // isinya harus sama persis dengan pilihan pasien di kode itu. Pasien bisa mengubah/mencabutnya kapan saja.
+    function fromCode(d) {
+      return get(docOf('visitCodes', d.via)).data.uid == d.uid && codeForMe(get(docOf('visitCodes', d.via)).data)
+        && get(docOf('visitCodes', d.via)).data.scopes == d.scopes && get(docOf('visitCodes', d.via)).data.profile == d.profile
+        && getAfter(docOf('visitCodes', d.via)).data.usedBy == me();
+    }
+    match /consents/{cid} {
+      allow read: if signedIn() && (resource.data.uid == me() || facStaffOf(resource.data.fid));
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'fid', 'facName', 'scopes', 'profile', 'via', 'active', 'until', 'at', 'by', 'updAt'])
+        && request.resource.data.scopes is list && request.resource.data.scopes.size() <= 12
+        && (
+          // petugas: menerima kode/QR pasien
+          (cid == request.resource.data.uid + '_' + request.resource.data.fid && facStaffOf(request.resource.data.fid)
+            && request.resource.data.by == me() && request.resource.data.active == true && request.resource.data.until == 0 && fromCode(request.resource.data))
+          // pasien: ubah izin, cabut, atau atur batas waktu
+          || (resource != null && resource.data.uid == me() && unchanged('uid') && unchanged('fid') && unchanged('via') && unchanged('by')));
+      allow delete: if signedIn() && resource.data.uid == me();
+      match /clinical/{d} {
+        allow read: if signedIn() && (get(docOf('consents', cid)).data.uid == me()
+          || (facClinicalOf(get(docOf('consents', cid)).data.fid) && consentOk(get(docOf('consents', cid)).data)));
+        allow write: if signedIn() && get(docOf('consents', cid)).data.uid == me();
+      }
+    }
+
+    // Penilaian layanan & pendamping (bintang, tag, ulasan publik dengan nama samaran).
+    // b_<idJanji>: setelah kunjungan selesai di layanan; c_<uidPendamping>_<uidPengguna>: pendamping yang mendampingi.
+    function ratingShape(d) {
+      return d.keys().hasOnly(['targetType', 'targetId', 'targetName', 'staffUid', 'staffName', 'staffStars', 'stars', 'tags', 'text', 'alias', 'at', 'hidden'])
+        && d.stars is int && d.stars >= 1 && d.stars <= 5 && d.hidden == false
+        && (!('staffStars' in d) || d.staffStars == null || (d.staffStars is int && d.staffStars >= 1 && d.staffStars <= 5))
+        && d.tags is list && d.tags.size() <= 8 && str(d.get('text', ''), 500) && str(d.alias, 40) && str(d.get('targetName', ''), 80);
+    }
+    function canRate(id, d) {
+      return (d.targetType == 'fac' && id == 'b_' + id.split('_')[1]
+          && get(docOf('bookings', id.split('_')[1])).data.uid == me()
+          && get(docOf('bookings', id.split('_')[1])).data.status == 'selesai'
+          && get(docOf('bookings', id.split('_')[1])).data.facilityId == d.targetId)
+        || (d.targetType == 'comp' && id == 'c_' + d.targetId + '_' + me()
+          && (userData(me()).get('companionId', null) == d.targetId
+            || (exists(docOf('companionRequests', me())) && get(docOf('companionRequests', me())).data.companionId == d.targetId)));
+    }
+    // nakes yang dinilai harus nakes yang tercatat melayani kunjungan itu
+    function staffOk(id, d) { return d.get('staffUid', null) == null || (d.targetType == 'fac' && d.staffUid == get(docOf('bookings', id.split('_')[1])).data.get('staffUid', null)); }
+    function isRatingTarget(d) { return signedIn() && ((d.targetType == 'comp' && d.targetId == me()) || (d.targetType == 'fac' && facStaffOf(d.targetId))); }
+    match /ratings/{id} {
+      allow read: if resource.data.hidden == false || isAdmin() || isRatingTarget(resource.data);
+      allow create: if signedIn() && ratingShape(request.resource.data) && canRate(id, request.resource.data) && staffOk(id, request.resource.data);
+      // penilai mengubah penilaiannya (pendamping: boleh diperbarui tiap bulan); target membalas; admin menyembunyikan
+      allow update: if signedIn() && (
+        (canRate(id, request.resource.data) && ratingShape(request.resource.data) && staffOk(id, request.resource.data) && unchanged('targetType') && unchanged('targetId')
+          && request.resource.data.get('reply', null) == null)
+        || (isRatingTarget(resource.data) && onlyChanges(['reply', 'replyAt']) && str(request.resource.data.reply, 500)
+          && (resource.data.targetType == 'comp' || facStaffDoc().role == 'pengelola'))
+        || (isAdmin() && onlyChanges(['hidden', 'hiddenBy', 'reply', 'replyAt'])));
+      allow delete: if isAdmin();
+    }
+    // Saran pribadi: hanya untuk target dan admin (tidak ditampilkan publik).
+    match /ratingNotes/{id} {
+      allow read: if isAdmin() || (signedIn() && isRatingTarget(resource.data));
+      allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['targetType', 'targetId', 'text', 'at', 'read'])
+        && str(request.resource.data.text, 1000) && canRate(id, request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Pendaftaran pendamping/konselor (seperti mitra): hanya pemilik dan admin.
+    match /companionApps/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create: if signedIn() && me() == uid && request.resource.data.status in ['draft', 'review'];
+      allow update: if signedIn() && (
+        (me() == uid && unchanged('reviewedBy') && unchanged('note')
+          && request.resource.data.status in ['draft', 'review'] && resource.data.status in ['draft', 'review', 'rejected'])
+        || isAdmin());
+      allow delete: if signedIn() && ((me() == uid && resource.data.status != 'approved') || isAdmin());
+    }
+    // Profil publik pendamping yang bisa dipilih pengguna (dibuat admin saat menyetujui).
+    match /companions/{uid} {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && me() == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bio', 'langs', 'focus', 'online', 'lastSeen', 'hours', 'listed', 'photo', 'city', 'org', 'name', 'full']));
+    }
+    // Permintaan pendampingan dari pengguna (id: uid pengguna). Pendamping menerima atau menolak.
+    match /companionRequests/{uid} {
+      allow read: if signedIn() && (me() == uid || resource.data.companionId == me() || isAdmin());
+      allow create, update: if signedIn() && me() == uid && request.resource.data.uid == me()
+        && request.resource.data.keys().hasOnly(['uid', 'alias', 'companionId', 'companionName', 'note', 'status', 'at', 'decidedAt', 'reply'])
+        && str(request.resource.data.get('note', ''), 300) && str(request.resource.data.alias, 40)
+        && ((request.resource.data.status == 'baru' && request.resource.data.get('reply', null) == null
+            && get(docOf('companions', request.resource.data.companionId)).data.get('listed', false) == true)
+          || (resource != null && request.resource.data.status == 'batal' && onlyChanges(['status', 'decidedAt'])));
+      allow update: if signedIn() && resource.data.companionId == me() && resource.data.status == 'baru'
+        && request.resource.data.status in ['diterima', 'ditolak'] && onlyChanges(['status', 'decidedAt', 'reply'])
+        && str(request.resource.data.get('reply', ''), 300);
+      allow delete: if signedIn() && (me() == uid || isAdmin());
+    }
+
+    // Pengumuman dari admin (juga dikirim sebagai push oleh Worker sesuai sasaran & jadwalnya).
+    match /announcements/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}

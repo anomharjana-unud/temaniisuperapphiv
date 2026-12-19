@@ -1,0 +1,10 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Buat kunci VAPID</title>
+<style>body{font:16px/1.6 system-ui;max-width:680px;margin:40px auto;padding:0 18px;color:#241A1C}button{font:inherit;font-weight:700;background:#B23A48;color:#fff;border:0;border-radius:12px;padding:12px 18px}code{display:block;background:#F5EEED;border-radius:10px;padding:12px;margin:6px 0 16px;word-break:break-all}</style>
+<h1>Kunci VAPID untuk pengingat</h1><p>Dibuat di peramban ini saja, tidak dikirim ke mana pun. Cukup sekali. Bila kuncinya diganti, semua pengguna harus menyalakan ulang pengingatnya.</p>
+<button id="b">Buat kunci</button><div id="o" hidden><p><b>VAPID_PUBLIC</b> (variabel biasa / Text)</p><code id="p"></code><p><b>VAPID_PRIVATE</b> (Secret, jangan dibagikan atau diunggah ke GitHub)</p><code id="s"></code></div>
+<script>
+document.getElementById("b").onclick = async () => {
+  const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]), raw = new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey)), j = await crypto.subtle.exportKey("jwk", k.privateKey);
+  document.getElementById("p").textContent = btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); document.getElementById("s").textContent = j.d; document.getElementById("o").hidden = false; document.getElementById("b").disabled = true;
+};
+</script></html>

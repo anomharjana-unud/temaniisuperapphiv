@@ -150,4 +150,5 @@ export function onAct(root, handlers) {
 }
 
 export function emptyState(text) { return `<div class="card soft"><p class="muted small">${text}</p></div>`; }
-export const loading = () => `<div class="boot"><div class="logo-mark"></div><p>Memuat…</p></div>`;
+export const logoMark = () => `<span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 64 44" width="64" height="44"><circle cx="24" cy="22" r="15" fill="none" stroke="#F0A3AF" stroke-width="5.5"/><circle cx="40" cy="22" r="15" fill="none" stroke="#B23A48" stroke-width="5.5"/></svg></span>`;
+export const loading = () => `<div class="boot">${logoMark()}<p>Memuat…</p></div>`;

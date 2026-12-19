@@ -59,7 +59,7 @@ export async function listProviders() {
 export async function getProvider(id) { const s = await getDoc(doc(db, "providers", id)); return s.exists() ? { id: s.id, ...s.data() } : null; }
 export const watchProvider = (id, cb) => onSnapshot(doc(db, "providers", id), (s) => cb(s.exists() ? { id: s.id, ...s.data() } : null), () => cb(null));
 export const listServices = (pid) => list(collection(db, "providers", pid, "services")).catch(() => []);
-export async function reviewsOf(pid) { return (await list(query(collection(db, "reviews"), where("providerId", "==", pid), limit(200))).catch(() => [])).sort((a, b) => b.at - a.at); }
+export async function reviewsOf(pid) { return (await list(query(collection(db, "reviews"), where("providerId", "==", pid), limit(200))).catch(() => [])).filter((r) => !r.hidden).sort((a, b) => b.at - a.at); }
 export const ratingOf = (rv) => (rv.length ? { avg: rv.reduce((a, r) => a + r.stars, 0) / rv.length, n: rv.length } : { avg: 0, n: 0 });
 
 // ---------- pesanan ----------
@@ -80,6 +80,7 @@ export async function createOrder({ provider, service, alias, schedule = "", aut
     svcName: service.name, mode: service.mode, price: service.price, duration: service.duration || 30, status: "requested",
     tried: [provider.id], deadline: now + respondSec * 1000, createdAt: now, schedule: String(schedule || "").slice(0, 120), auto: !!auto
   });
+  ping(ref.id);
   return ref.id;
 }
 /** Cari nakes online lain yang menawarkan layanan katalog yang sama (rating tertinggi dulu). */
@@ -97,14 +98,17 @@ export async function reassign(o, respondSec = 180) {
   if (!next) { await updateDoc(doc(db, ORD, o.id), { status: "no_provider", endedAt: Date.now() }); return null; }
   await updateDoc(doc(db, ORD, o.id), { status: "requested", providerId: next.p.id, serviceId: next.s.id, price: next.s.price, svcName: next.s.name, duration: next.s.duration || 30,
     tried: [...(o.tried || []), next.p.id].slice(-20), deadline: Date.now() + respondSec * 1000 });
+  ping(o.id);
   return next.p;
 }
-export const acceptOrder = (id, extra = {}) => updateDoc(doc(db, ORD, id), { status: "accepted", acceptedAt: Date.now(), ...extra });
-export const declineOrder = (id) => updateDoc(doc(db, ORD, id), { status: "declined", declinedAt: Date.now() });
+// Notifikasi push netral ke pihak lain dalam pesanan.
+const ping = (id) => import("./reminders.js").then((m) => m.notifyPeer("order", id)).catch(() => {});
+export const acceptOrder = (id, extra = {}) => updateDoc(doc(db, ORD, id), { status: "accepted", acceptedAt: Date.now(), ...extra }).then(() => ping(id));
+export const declineOrder = (id) => updateDoc(doc(db, ORD, id), { status: "declined", declinedAt: Date.now() }).then(() => ping(id));
 export const cancelOrder = (id, reason = "") => updateDoc(doc(db, ORD, id), { status: "cancelled", endedAt: Date.now(), reason: String(reason).slice(0, 200) });
 export const completeOrder = (id) => updateDoc(doc(db, ORD, id), { status: "completed", completedAt: Date.now(), completedBy: uid() });
-export async function rateOrder(o, stars, text, alias) {
-  await setDoc(doc(db, "reviews", o.id), { providerId: o.providerId, stars: Math.round(stars), text: String(text || "").slice(0, 500), alias: String(alias || "Pasien").slice(0, 40), svcName: o.svcName, at: Date.now() });
+export async function rateOrder(o, stars, text, alias, tags = []) {
+  await setDoc(doc(db, "reviews", o.id), { providerId: o.providerId, stars: Math.round(stars), text: String(text || "").slice(0, 500), alias: String(alias || "Pasien").slice(0, 40), svcName: o.svcName, tags: tags.slice(0, 8).map((t) => String(t).slice(0, 40)), at: Date.now() });
   await updateDoc(doc(db, ORD, o.id), { rated: true });
 }
 
